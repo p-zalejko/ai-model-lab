@@ -1,0 +1,104 @@
+# Proposal 2: PolyStrata (strata-poly) built for the GTX 1650 (sm_75).
+# Monitoring comes from PolyStrata itself:
+#   - Monitor page:  http://localhost:8180         (model, GPU/CPU/RAM, requests)
+#   - /metrics:      Prometheus text (vLLM names + strata:*), behind the API key
+#   - timings:       in every /v1/chat/completions answer (tools/lab.py reads them)
+#
+#   ./launch.sh                          # checks, starts strata, follows the log
+#   docker compose --profile metrics up -d      # + Prometheus/Grafana with PolyStrata's own dashboard
+#   docker compose --profile chat up -d         # + Open WebUI (http://localhost:3020)
+#
+# Ports and container names differ from ../qwen4-35B-A3B on purpose (see PLAN.md).
+
+name: ai-lab-p2
+
+services:
+  strata:
+    # Same Dockerfile and args as ../qwen4-35B-A3B: BuildKit reuses the engine compiled there
+    # (same layer cache). Own tag, so a different POLYSTRATA_REF never replaces the sibling's image.
+    build:
+      context: ./strata
+      args:
+        CUDA_ARCH: "75"
+        STRATA_POLY_MMQ: "OFF"
+        POLYSTRATA_REF: ${POLYSTRATA_REF:-v0.2.20-poly.12}
+    image: polystrata:sm75-${POLYSTRATA_REF:-v0.2.20-poly.12}
+    container_name: p2-strata
+    restart: "no"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./data/polystrata:/data       # models + packs (setup.sh downloads here on first start)
+    environment:
+      - API_KEY=${STRATA_API_KEY:-}
+      - FAMILY=${STRATA_FAMILY:-qwen36}
+      - MODEL=${STRATA_MODEL:-UD-Q3_K_M}
+      - CONTEXT=${STRATA_CONTEXT:-16384}
+      - ENGINE_ARGS=${STRATA_ENGINE_ARGS:-}
+      - SETUP_EXTRA_ARGS=${STRATA_SETUP_EXTRA_ARGS:-}
+    ulimits:
+      memlock: -1
+    shm_size: 2g
+    stop_grace_period: 120s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: cdi
+              device_ids: ["nvidia.com/gpu=all"]
+              capabilities: [gpu]
+
+  open-webui:
+    profiles: ["chat"]
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: p2-open-webui
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3020:8080"
+    volumes:
+      - ./data/open-webui:/app/backend/data
+    environment:
+      - WEBUI_AUTH=true
+      - ENABLE_OLLAMA_API=false
+      - ENABLE_OPENAI_API=true
+      - OPENAI_API_BASE_URLS=http://strata:8080/v1
+      - OPENAI_API_KEYS=${STRATA_API_KEY:-}
+
+  # Optional: history and graphs of PolyStrata's /metrics with PolyStrata's own Grafana dashboard
+  # (scripts/fetch-dashboard.sh downloads it; launch.sh writes the key file Prometheus uses).
+  prometheus:
+    profiles: ["metrics"]
+    image: prom/prometheus:v3.5.0
+    container_name: p2-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "127.0.0.1:9190:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./data/strata-api-key:/etc/prometheus/strata-api-key:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    profiles: ["metrics"]
+    image: grafana/grafana:12.1.0
+    container_name: p2-grafana
+    restart: unless-stopped
+    depends_on: [prometheus]
+    ports:
+      - "127.0.0.1:3021:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  grafana-data:

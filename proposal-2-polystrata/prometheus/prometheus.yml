@@ -1,0 +1,14 @@
+# Scrapes PolyStrata's /metrics (Prometheus text, vLLM names + strata:*),
+# as in PolyStrata's docs/monitoring/prometheus.yml. The API key is sent as a bearer token;
+# launch.sh writes it to data/strata-api-key from .env.
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: strata
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/strata-api-key
+    static_configs:
+      - targets: ["strata:8080"]

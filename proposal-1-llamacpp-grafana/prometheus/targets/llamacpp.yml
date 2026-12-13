@@ -1,0 +1,5 @@
+# Written by scripts/switch-model.sh. Edit by hand only if you start llama.cpp yourself.
+- targets: ["llamacpp:8080"]
+  labels:
+    model: qwen3.5-4b
+    ngl: "99"

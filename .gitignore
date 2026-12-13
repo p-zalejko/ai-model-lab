@@ -1,0 +1,5 @@
+.env
+results/
+proposal-*/data/
+proposal-2-polystrata/grafana/dashboards/grafana-strata.json
+__pycache__/

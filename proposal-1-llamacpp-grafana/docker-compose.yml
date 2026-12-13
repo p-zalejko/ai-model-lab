@@ -1,0 +1,172 @@
+# Proposal 1: Ollama + Open WebUI (daily work), llama.cpp (test bench),
+# Prometheus + Pushgateway + Grafana, and exporters for host, GPU and containers.
+#
+#   docker compose up -d                      # monitoring only (Grafana http://localhost:3001)
+#   docker compose --profile bench up -d      # + llama.cpp server (http://localhost:8090)
+#   docker compose --profile chat up -d       # + Ollama and Open WebUI (http://localhost:3010)
+#
+# Run only ONE of "bench" / "chat" with a model loaded: they share the 4 GB GPU.
+# Ports differ from ../qwen4-35B-A3B on purpose (see PLAN.md).
+
+name: ai-lab-p1
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: cdi
+            device_ids: ["nvidia.com/gpu=all"]
+            capabilities: [gpu]
+
+services:
+  # ------------------------------------------------------------ daily work
+  ollama:
+    profiles: ["chat"]
+    image: ollama/ollama:latest
+    container_name: p1-ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11444:11434"
+    volumes:
+      - ./data/ollama:/root/.ollama
+    environment:
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+      - OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-8192}
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-5m}
+    <<: *gpu
+
+  open-webui:
+    profiles: ["chat"]
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: p1-open-webui
+    restart: unless-stopped
+    depends_on: [ollama]
+    ports:
+      - "127.0.0.1:3010:8080"
+    volumes:
+      - ./data/open-webui:/app/backend/data
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - WEBUI_AUTH=true
+      # llama.cpp's OpenAI API; answers only while the "bench" profile runs
+      - ENABLE_OPENAI_API=true
+      - OPENAI_API_BASE_URLS=http://llamacpp:8080/v1
+      - OPENAI_API_KEYS=none
+
+  # ------------------------------------------------------------ test bench
+  # One image (llama.cpp "full" target, compiled for sm_75) has llama-server and llama-bench.
+  # Model and GPU layers come from .env; change them with scripts/switch-model.sh.
+  llamacpp:
+    profiles: ["bench"]
+    build:
+      context: https://github.com/ggml-org/llama.cpp.git#${LLAMA_CPP_REF:-b13119}
+      dockerfile: .devops/cuda.Dockerfile
+      target: full
+      args:
+        CUDA_DOCKER_ARCH: "75"     # GTX 16xx / RTX 20xx (Turing)
+    image: llamacpp-full:sm75
+    container_name: p1-llamacpp
+    restart: "no"
+    entrypoint: ["/app/llama-server"]
+    ports:
+      - "127.0.0.1:8090:8080"      # OpenAI API, /metrics and llama.cpp's own web UI
+    volumes:
+      - ./data/models:/models
+    command: >
+      -m /models/${LLAMA_MODEL_FILE:-Qwen3.5-4B-Q4_K_M.gguf}
+      --alias ${LLAMA_ALIAS:-qwen3.5-4b}
+      -ngl ${LLAMA_NGL:-99}
+      -c ${LLAMA_CONTEXT:-8192}
+      -t ${LLAMA_THREADS:-6}
+      -fa on -ctk q8_0 -ctv q8_0
+      --jinja
+      --metrics --slots
+      --host 0.0.0.0 --port 8080
+      ${LLAMA_EXTRA_ARGS:-}
+    <<: *gpu
+
+  # ------------------------------------------------------------ monitoring
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: p1-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  # Receives task results from tools/lab.py (Ollama has no /metrics) and llama-bench results
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    container_name: p1-pushgateway
+    restart: unless-stopped
+    command: ["--persistence.file=/data/pushgateway.db", "--persistence.interval=1m"]
+    ports:
+      - "127.0.0.1:9091:9091"
+    volumes:
+      - pushgateway-data:/data
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: p1-grafana
+    restart: unless-stopped
+    depends_on: [prometheus]
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/ai-model-lab.json
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  # Host CPU, RAM, swap, disk, load
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    container_name: p1-node-exporter
+    restart: unless-stopped
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+  # GPU: utilization, VRAM, temperature, power, clocks (reads nvidia-smi, works on GeForce cards)
+  gpu-exporter:
+    image: utkuozdemir/nvidia_gpu_exporter:1.3.2
+    container_name: p1-gpu-exporter
+    restart: unless-stopped
+    <<: *gpu
+
+  # RAM/CPU per container (shows how much each engine really uses)
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    container_name: p1-cadvisor
+    restart: unless-stopped
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=5s"]
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+
+volumes:
+  prometheus-data:
+  pushgateway-data:
+  grafana-data:
