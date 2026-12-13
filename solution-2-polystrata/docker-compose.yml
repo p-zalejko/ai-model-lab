@@ -1,4 +1,4 @@
-# Proposal 2: PolyStrata (strata-poly) built for the GTX 1650 (sm_75).
+# Solution 2: PolyStrata (strata-poly) built for the GTX 1650 (sm_75).
 # Monitoring comes from PolyStrata itself:
 #   - Monitor page:  http://localhost:8180         (model, GPU/CPU/RAM, requests)
 #   - /metrics:      Prometheus text (vLLM names + strata:*), behind the API key

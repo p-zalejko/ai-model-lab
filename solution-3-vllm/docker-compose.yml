@@ -1,11 +1,11 @@
-# Proposal 3: vLLM (OpenAI-compatible server) + Prometheus/Grafana monitoring.
+# Solution 3: vLLM (OpenAI-compatible server) + Prometheus/Grafana monitoring.
 #
 #   ./launch.sh [model]                     # checks, then monitoring + vLLM (see models.conf)
 #   docker compose up -d                    # the same by hand, model from .env
 #   docker compose --profile chat up -d     # + Open WebUI (http://localhost:3030)
 #
 # vLLM serves /metrics natively (vllm:* names); Prometheus scrapes it every 5 s.
-# Ports and names differ from Proposals 1 and 2, so all three can stay installed side by side.
+# Ports and names differ from Solutions 1 and 2, so all three can stay installed side by side.
 # They share the 4 GB GPU: run one engine at a time.
 
 name: ai-lab-p3

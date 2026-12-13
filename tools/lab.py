@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TASKS_DIR = ROOT / "tasks"
 RESULTS_DIR = ROOT / "results"
 
-# Default ports of the proposals' compose files. Override with --url or the env vars.
+# Default ports of the solutions' compose files. Override with --url or the env vars.
 ENGINES = {
     "ollama":   {"url": os.environ.get("LAB_OLLAMA_URL", "http://127.0.0.1:11444"), "api": "ollama"},
     "llamacpp": {"url": os.environ.get("LAB_LLAMACPP_URL", "http://127.0.0.1:8090"), "api": "openai"},
@@ -45,11 +45,11 @@ ENGINES = {
     "vllm":     {"url": os.environ.get("LAB_VLLM_URL", "http://127.0.0.1:8280"), "api": "openai"},
 }
 PUSHGATEWAY = os.environ.get("LAB_PUSHGATEWAY", "http://127.0.0.1:9091")
-STRATA_ENV_FILE = ROOT / "proposal-2-polystrata" / ".env"
+STRATA_ENV_FILE = ROOT / "solution-2-polystrata" / ".env"
 
 
 def strata_api_key():
-    """PolyStrata's key: $STRATA_API_KEY if exported, else read from proposal-2-polystrata/.env.
+    """PolyStrata's key: $STRATA_API_KEY if exported, else read from solution-2-polystrata/.env.
     (A plain "source .env" does not export variables, so child processes like this one miss them.)"""
     key = os.environ.get("STRATA_API_KEY")
     if key:
@@ -103,8 +103,8 @@ def _post_stream(url, body, headers, timeout):
         if e.code == 401:
             hint = ("\n  -> wrong or missing API key. lab.py sent "
                     + ("a key" if headers.get("Authorization") else "NO key")
-                    + ". Pass --api-key, or check STRATA_API_KEY in proposal-2-polystrata/.env;"
-                    "\n     if you changed the key after starting, restart: proposal-2-polystrata/launch.sh")
+                    + ". Pass --api-key, or check STRATA_API_KEY in solution-2-polystrata/.env;"
+                    "\n     if you changed the key after starting, restart: solution-2-polystrata/launch.sh")
         sys.exit(f"HTTP {e.code} from {url}: {e.read().decode(errors='replace')[:500]}{hint}")
     except urllib.error.URLError as e:
         sys.exit(f"cannot reach {url}: {e.reason}  (is the engine running?)")
@@ -228,7 +228,7 @@ def push(job, labels, metrics, url):
     try:
         urllib.request.urlopen(req, timeout=10).read()
     except (urllib.error.URLError, OSError) as e:
-        print(f"  ! push to {url} failed: {e}  (is Proposal 1's pushgateway running?)", file=sys.stderr)
+        print(f"  ! push to {url} failed: {e}  (is Solution 1's pushgateway running?)", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- commands
@@ -367,10 +367,10 @@ def main():
     r.add_argument("--max-tokens", type=int, help="override the task's max_tokens")
     r.add_argument("--no-think", action="store_true", help="turn off Qwen3.5 thinking")
     r.add_argument("--url", help="engine base URL (default per engine, see ENGINES)")
-    r.add_argument("--api-key", help="bearer key (strata: $STRATA_API_KEY, else read from proposal-2-polystrata/.env)")
+    r.add_argument("--api-key", help="bearer key (strata: $STRATA_API_KEY, else read from solution-2-polystrata/.env)")
     r.add_argument("--label", help="free text saved with the result, e.g. 'ngl=20 ctx=8k'")
     r.add_argument("--timeout", type=float, default=900)
-    r.add_argument("--push", action="store_true", help="push metrics to the Pushgateway (Proposal 1)")
+    r.add_argument("--push", action="store_true", help="push metrics to the Pushgateway (Solution 1)")
     r.add_argument("--pushgateway", default=PUSHGATEWAY)
     r.add_argument("--trace", nargs="?", const="all", default=os.environ.get("LAB_TRACE"),
                    metavar="TARGETS",

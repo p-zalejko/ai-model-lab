@@ -1,4 +1,4 @@
-# Shared helpers for the Proposal 1 scripts. Source it after cd-ing to the proposal folder.
+# Shared helpers for the Solution 1 scripts. Source it after cd-ing to the solution folder.
 # shellcheck shell=bash
 
 MODELS_CONF="${MODELS_CONF:-models.conf}"

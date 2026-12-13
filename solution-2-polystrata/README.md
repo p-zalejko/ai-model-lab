@@ -1,4 +1,4 @@
-# Proposal 2: PolyStrata (strata-poly) for the GTX 1650 (sm_75)
+# Solution 2: PolyStrata (strata-poly) for the GTX 1650 (sm_75)
 
 [PolyStrata](https://github.com/simplexai-labs/PolyStrata) runs mixture-of-experts models with the experts in RAM and only a small part of the model on the GPU. That suits a 4 GB card. This folder builds its engine for sm_75 and runs it in Docker. **Monitoring comes from PolyStrata itself.**
 
@@ -17,7 +17,7 @@ The ports and names differ from `../qwen4-35B-A3B` (whose container `strata` use
 
 ## Models
 
-PolyStrata runs only the MoE architectures it knows, so **qwen3.5:4b and qwen3.5:9b (dense) cannot run here**. They are tested in Proposal 1 (the reason is in [../docs/MODELS.md](../docs/MODELS.md#why-qwen35-is-not-in-proposal-2)). The defaults are PolyStrata's smallest models that fit this laptop:
+PolyStrata runs only the MoE architectures it knows, so **qwen3.5:4b and qwen3.5:9b (dense) cannot run here**. They are tested in Solution 1 (the reason is in [../docs/MODELS.md](../docs/MODELS.md#why-qwen35-is-not-in-solution-2)). The defaults are PolyStrata's smallest models that fit this laptop:
 
 | `STRATA_FAMILY` | `STRATA_MODEL` | Download |
 |---|---|---|
@@ -30,7 +30,7 @@ The model is downloaded by PolyStrata's `setup.sh` on the first start. Nothing n
 ## First start
 
 ```bash
-cd proposal-2-polystrata
+cd solution-2-polystrata
 
 # 1-2. Stop other engines (Ollama, llama.cpp, ../qwen4-35B-A3B's strata), then build and start.
 #      Same Dockerfile and args as ../qwen4-35B-A3B, so BuildKit reuses the compiled engine from
@@ -71,11 +71,11 @@ Switching model: `./launch.sh gemma4 UD-Q3_K_M` saves the family and model to `.
 | **History in Grafana**: `./launch.sh --metrics` downloads PolyStrata's own `docs/monitoring/grafana-strata.json` (`scripts/fetch-dashboard.sh`), then starts Prometheus and Grafana | http://localhost:3021 → Dashboards → PolyStrata → "Strata (and vLLM)" |
 | **Built-in benchmark** (prompt processing and generation tok/s, memory) | `docker exec -it p2-strata bash -c 'cd /opt/PolyStrata && terminal/.venv/bin/python polystrata.py benchmark --model "$MODEL" --prompt-tokens 6000'` |
 
-To see these results next to Proposal 1's, also pass `--push` to `lab.py` while Proposal 1's monitoring runs. The Grafana "Task runs" row there then shows PolyStrata's runs beside Ollama and llama.cpp.
+To see these results next to Solution 1's, also pass `--push` to `lab.py` while Solution 1's monitoring runs. The Grafana "Task runs" row there then shows PolyStrata's runs beside Ollama and llama.cpp.
 
 ## Tracing (Langfuse + Arize Phoenix)
 
-Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three solutions.
 
 ```bash
 ./launch.sh --trace                              # PolyStrata + Langfuse + Phoenix (--trace=phoenix for one)
@@ -87,7 +87,7 @@ cd .. && tools/lab.py run -e strata -m qwen36 -t all --trace
 | Langfuse | http://localhost:3050 (login: `../tracing/launch.sh status`) | *Traces* (filter by tag `engine:…`, `model:…`, `fail`), *Sessions*, *Generations*, scores `expect`, `gen_tps`, `prompt_tps`, `ttft_s` |
 | Phoenix | http://localhost:6006 | Project `ai-model-lab`: spans, traces and sessions; annotations `expect` and `gen_tps` |
 
-The speeds in the traces come from PolyStrata's own `timings` (`source: engine`). PolyStrata's Monitor page also has a request log; the traces add the answer, the pass/fail check and the history across runs and models, next to the traces of Proposals 1 and 3. Not traced: chats in Open WebUI and PolyStrata's built-in benchmark, which don't go through `lab.py`.
+The speeds in the traces come from PolyStrata's own `timings` (`source: engine`). PolyStrata's Monitor page also has a request log; the traces add the answer, the pass/fail check and the history across runs and models, next to the traces of Solutions 1 and 3. Not traced: chats in Open WebUI and PolyStrata's built-in benchmark, which don't go through `lab.py`.
 
 `launch.sh stop` leaves tracing running; stop it with `../tracing/launch.sh stop`. Details, and what is still unverified, are in [tracing/README.md](../tracing/README.md).
 

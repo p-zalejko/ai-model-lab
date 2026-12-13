@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Proposal 1 (llama.cpp + Ollama + Prometheus/Grafana), with checks first.
+# Launch Solution 1 (llama.cpp + Ollama + Prometheus/Grafana), with checks first.
 #
 #   ./launch.sh                      # monitoring + llama.cpp with the model in .env (default qwen3.5-4b)
 #   ./launch.sh qwen3.5-9b           # monitoring + llama.cpp with a model from models.conf
@@ -10,7 +10,7 @@
 #   ./launch.sh --build ...          # build the llama.cpp image first if missing (~15-25 min)
 #   ./launch.sh ... --trace          # also start Langfuse + Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status               # what runs, URLs, loaded model
-#   ./launch.sh stop                 # stop all Proposal 1 containers (data kept)
+#   ./launch.sh stop                 # stop all Solution 1 containers (data kept)
 #
 # Only one engine should hold the 4 GB GPU: llama.cpp and Ollama are never started together here.
 set -euo pipefail
@@ -24,7 +24,7 @@ die()   { red "ERROR: $*"; exit 1; }
 
 COMPOSE=(docker compose --profile bench --profile chat)
 
-# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+# ------------------------------------------------------------------ tracing (../tracing, shared by all solutions)
 trace=""
 trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
     case "$1" in
@@ -41,13 +41,13 @@ start_tracing() {
     sync_tracing_env
     return 0
 }
-sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+sync_tracing_env() {   # copy the tracing logins into this solution's .env, for reference only
     local src=../tracing/.env body
     [ -f "$src" ] && [ -f .env ] || return 0
     body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
     {
         printf '%s\n\n' "$body"
-        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this solution does not use it; Phoenix has no login)"
         echo "LANGFUSE_URL=http://localhost:3050"
         grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
         echo "PHOENIX_URL=http://localhost:6006"
@@ -58,7 +58,7 @@ sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for 
 }
 tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
 tracing_stop_note() {
-    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    if tracing_up; then warn "Tracing keeps running (shared by all solutions). Stop it with: tracing/launch.sh stop"; fi
     return 0
 }
 IMAGE=llamacpp-full:sm75
@@ -69,7 +69,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         stop)
             "${COMPOSE[@]}" stop
-            green "Proposal 1 stopped (models, Prometheus and Grafana data kept)"; tracing_stop_note; exit 0 ;;
+            green "Solution 1 stopped (models, Prometheus and Grafana data kept)"; tracing_stop_note; exit 0 ;;
         status) mode=status; shift ;;
         --chat) mode=chat; shift ;;
         --monitoring) mode=monitoring; shift ;;
@@ -85,7 +85,7 @@ done
 running() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
 
 show_status() {
-    echo "== Proposal 1"
+    echo "== Solution 1"
     docker ps --filter name='^p1-' --format '  {{.Names}}\t{{.Status}}' | sort
     running p1-grafana    && echo "  Grafana     http://localhost:3001  (dashboard: AI Model Lab)"
     running p1-prometheus && echo "  Prometheus  http://localhost:9090/targets"
@@ -137,7 +137,7 @@ case "$mode" in
 esac
 green "Ports free"
 
-# Other model engines on the GPU (Proposal 2, ../qwen4-35B-A3B, ...): warn only, never stopped here
+# Other model engines on the GPU (Solution 2, ../qwen4-35B-A3B, ...): warn only, never stopped here
 others="$(docker ps --format '{{.Names}}' | grep -iE 'ollama|strata|llama' | grep -vE '^p1-' || true)"
 if [ -n "$others" ] && [ "$mode" != monitoring ]; then
     warn "Other model containers are running and hold RAM/VRAM:"

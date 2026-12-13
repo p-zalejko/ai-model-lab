@@ -123,7 +123,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "What a single user sees. Comparable with llama.cpp/Ollama tok/s in the other proposals.",
+      "description": "What a single user sees. Comparable with llama.cpp/Ollama tok/s in the other solutions.",
       "gridPos": {
         "h": 8,
         "w": 8,

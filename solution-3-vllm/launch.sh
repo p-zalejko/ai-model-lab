@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch Proposal 3 (vLLM + Prometheus/Grafana), with checks first.
+# Launch Solution 3 (vLLM + Prometheus/Grafana), with checks first.
 #
 #   ./launch.sh                          # monitoring + vLLM with the model in .env
 #   ./launch.sh qwen3-4b-awq             # a model from models.conf (written to .env)
@@ -7,7 +7,7 @@
 #   ./launch.sh qwen3-0.6b --chat        # + Open WebUI (http://localhost:3030)
 #   ./launch.sh qwen3-0.6b --trace       # + Langfuse and Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status                   # containers, URLs, served model
-#   ./launch.sh stop                     # stop all Proposal 3 containers (downloads kept)
+#   ./launch.sh stop                     # stop all Solution 3 containers (downloads kept)
 #   ./launch.sh logs                     # follow the vLLM log
 #
 # The first start of a model downloads it into data/hf-cache/ and takes minutes.
@@ -31,12 +31,12 @@ env_set() {
 }
 
 show_status() {
-    echo "== Proposal 3"
+    echo "== Solution 3"
     docker ps --filter name='^p3-' --format '  {{.Names}}\t{{.Status}}' | sort
     if running p3-vllm; then
         echo "  vLLM        http://localhost:8280/v1  model: $(env_get VLLM_ALIAS) ($(env_get VLLM_MODEL))"
         echo "              tools/lab.py run -e vllm -m $(env_get VLLM_ALIAS) -t all     (from the repo root)"
-        echo "              proposal-3-vllm/scripts/bench.sh                            (load test)"
+        echo "              solution-3-vllm/scripts/bench.sh                            (load test)"
     fi
     running p3-grafana    && echo "  Grafana     http://localhost:3031  (dashboard: vLLM Lab)"
     running p3-prometheus && echo "  Prometheus  http://localhost:9290/targets"
@@ -45,7 +45,7 @@ show_status() {
     return 0
 }
 
-# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+# ------------------------------------------------------------------ tracing (../tracing, shared by all solutions)
 trace=""
 trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
     case "$1" in
@@ -62,13 +62,13 @@ start_tracing() {
     sync_tracing_env
     return 0
 }
-sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+sync_tracing_env() {   # copy the tracing logins into this solution's .env, for reference only
     local src=../tracing/.env body
     [ -f "$src" ] && [ -f .env ] || return 0
     body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
     {
         printf '%s\n\n' "$body"
-        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this solution does not use it; Phoenix has no login)"
         echo "LANGFUSE_URL=http://localhost:3050"
         grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
         echo "PHOENIX_URL=http://localhost:6006"
@@ -79,7 +79,7 @@ sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for 
 }
 tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
 tracing_stop_note() {
-    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    if tracing_up; then warn "Tracing keeps running (shared by all solutions). Stop it with: tracing/launch.sh stop"; fi
     return 0
 }
 
@@ -88,7 +88,7 @@ tracing_stop_note() {
 target=""; chat=false
 while [ $# -gt 0 ]; do
     case "$1" in
-        stop) docker compose --profile chat stop; green "Proposal 3 stopped (models kept in data/hf-cache/)"; tracing_stop_note; exit 0 ;;
+        stop) docker compose --profile chat stop; green "Solution 3 stopped (models kept in data/hf-cache/)"; tracing_stop_note; exit 0 ;;
         status) [ -f .env ] || cp .env.example .env; show_status; exit 0 ;;
         logs) exec docker logs -f p3-vllm ;;
         --chat) chat=true ;;

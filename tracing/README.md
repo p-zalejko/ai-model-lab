@@ -1,14 +1,14 @@
 # LLM tracing: Langfuse + Arize Phoenix
 
-Two LLM observability tools, run locally in Docker, to see what they show and how they work. They complement the Prometheus/Grafana monitoring of the proposals and do not replace it:
+Two LLM observability tools, run locally in Docker, to see what they show and how they work. They complement the Prometheus/Grafana monitoring of the solutions and do not replace it:
 
-| | Prometheus + Grafana (Proposals 1-3) | Langfuse / Phoenix (this folder) |
+| | Prometheus + Grafana (Solutions 1-3) | Langfuse / Phoenix (this folder) |
 |---|---|---|
 | Data comes from | The engine (`/metrics`) and exporters, scraped every few seconds | The **client**: each request is sent as a trace |
 | You see | Throughput, latency percentiles, KV cache, GPU, RAM, CPU over time | Every single request: prompt, answer, reasoning, model, tokens, time to first token, pass/fail |
 | Good for | "How fast and how loaded is the engine?" | "What did the model answer, how good was it, and how does it compare between runs?" |
 
-Neither tool uses the GPU, so the stack can run next to any proposal. The client here is `tools/lab.py`: with `--trace`, every task run becomes a trace in both tools.
+Neither tool uses the GPU, so the stack can run next to any solution. The client here is `tools/lab.py`: with `--trace`, every task run becomes a trace in both tools.
 
 ## Start
 
@@ -22,7 +22,7 @@ cd tracing
 ./launch.sh reset           # stop and delete all traces (asks first)
 ```
 
-Or start it together with a proposal: `--trace` on any proposal's `launch.sh` (`--trace=phoenix` or `--trace=langfuse` for one tool). It starts the stack without waiting for it, and the proposal's `status` then shows the tracing URLs too. A proposal's `stop` leaves tracing running, since it is shared by all proposals; stop it with `tracing/launch.sh stop`.
+Or start it together with a solution: `--trace` on any solution's `launch.sh` (`--trace=phoenix` or `--trace=langfuse` for one tool). It starts the stack without waiting for it, and the solution's `status` then shows the tracing URLs too. A solution's `stop` leaves tracing running, since it is shared by all solutions; stop it with `tracing/launch.sh stop`.
 
 | Service | URL | Login |
 |---|---|---|
@@ -33,7 +33,7 @@ Langfuse needs Postgres, ClickHouse, Redis and MinIO next to its web and worker 
 
 ## Send traces
 
-Start any engine (Proposal 1, 2 or 3), then from the repo root:
+Start any engine (Solution 1, 2 or 3), then from the repo root:
 
 ```bash
 tools/lab.py run -e llamacpp -m qwen3.5-4b -t all --no-think --trace

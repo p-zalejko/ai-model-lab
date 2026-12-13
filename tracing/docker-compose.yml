@@ -1,8 +1,8 @@
-# LLM tracing: Langfuse + Arize Phoenix, next to any of the three proposals.
+# LLM tracing: Langfuse + Arize Phoenix, next to any of the three solutions.
 #
 # These tools don't read engine metrics like Prometheus does: the client sends them a trace of each
 # request (prompt, answer, model, tokens, timings). Here the client is tools/lab.py with --trace.
-# They use no GPU, so they can run alongside Proposal 1, 2 or 3.
+# They use no GPU, so they can run alongside Solution 1, 2 or 3.
 #
 # Start with ./launch.sh (it creates .env with random secrets first). Ports, all on 127.0.0.1:
 #   3050  Langfuse UI + API (OTLP: /api/public/otel/v1/traces)

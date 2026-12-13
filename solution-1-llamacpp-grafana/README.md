@@ -1,4 +1,4 @@
-# Proposal 1: Ollama + llama.cpp + Prometheus/Grafana
+# Solution 1: Ollama + llama.cpp + Prometheus/Grafana
 
 - **Ollama + Open WebUI** stay for daily chat.
 - **llama.cpp** is the test bench: the server with `/metrics` and `timings`, plus `llama-bench`.
@@ -54,7 +54,7 @@ The step-by-step version of the same thing follows.
 ## First start (by hand)
 
 ```bash
-cd proposal-1-llamacpp-grafana
+cd solution-1-llamacpp-grafana
 cp .env.example .env
 
 # 1. Monitoring (small images, no GPU load)
@@ -100,7 +100,7 @@ cd .. && tools/lab.py compare
 
 ## Tracing (Langfuse + Arize Phoenix)
 
-Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three solutions.
 
 ```bash
 ./launch.sh qwen3.5-4b --trace                   # llama.cpp + monitoring + Langfuse + Phoenix (--trace=phoenix for one)

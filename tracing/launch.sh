@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the LLM tracing stack: Langfuse and/or Arize Phoenix. No GPU; runs next to any proposal.
+# Launch the LLM tracing stack: Langfuse and/or Arize Phoenix. No GPU; runs next to any solution.
 #
 #   ./launch.sh                 # both (Langfuse :3050, Phoenix :6006)
 #   ./launch.sh langfuse        # only Langfuse (6 containers, ~2-3 GB RAM)
@@ -9,7 +9,7 @@
 #   ./launch.sh reset           # stop and DELETE all stored traces (asks first)
 #   ./launch.sh phoenix --no-wait   # start without waiting until the UIs answer
 #
-# The proposals start it too: proposal-*/launch.sh ... --trace   (or --trace=phoenix / --trace=langfuse)
+# The solutions start it too: solution-*/launch.sh ... --trace   (or --trace=phoenix / --trace=langfuse)
 #
 # Then send traces from the task runner (repo root):
 #   tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --trace

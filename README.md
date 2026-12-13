@@ -4,7 +4,7 @@ A local test bench for LLMs. Give a model a task, keep its answer and measure th
 
 Target machine: a GTX 1650 with 4 GB VRAM (sm_75), 31 GiB RAM and 6 cores.
 
-| | [Proposal 1: llama.cpp + Grafana](proposal-1-llamacpp-grafana/) | [Proposal 2: PolyStrata](proposal-2-polystrata/) | [Proposal 3: vLLM](proposal-3-vllm/) |
+| | [Solution 1: llama.cpp + Grafana](solution-1-llamacpp-grafana/) | [Solution 2: PolyStrata](solution-2-polystrata/) | [Solution 3: vLLM](solution-3-vllm/) |
 |---|---|---|---|
 | Engines | Ollama + Open WebUI (daily work), llama.cpp (test bench) | PolyStrata `strata-poly`, built for sm_75 | vLLM (OpenAI-compatible server with batching) |
 | Models | **qwen3.5:4b, qwen3.5:9b** | MoE models PolyStrata supports: `qwen36` (default), `gemma4`, `lfm25` | Small safetensors/AWQ models (`models.conf`), qwen3.5-4b/9b as experiments |
@@ -13,9 +13,9 @@ Target machine: a GTX 1650 with 4 GB VRAM (sm_75), 31 GiB RAM and 6 cores.
 | Tracing | `--trace` on any `launch.sh` also starts Langfuse + Phoenix ([tracing/](tracing/)) | same | same |
 | UI | Grafana :3001, Open WebUI :3010, llama.cpp :8090 | Monitor :8180, Open WebUI :3020, Grafana :3021 | vLLM :8280, Grafana :3031, Open WebUI :3030 |
 
-**Plus, for any proposal: [LLM tracing with Langfuse + Arize Phoenix](tracing/)** (`tracing/launch.sh`, Langfuse :3050, Phoenix :6006). `tools/lab.py run ... --trace` sends every run there as a trace: prompt, answer, tokens, time to first token, speed and pass/fail. It uses no GPU.
+**Plus, for any solution: [LLM tracing with Langfuse + Arize Phoenix](tracing/)** (`tracing/launch.sh`, Langfuse :3050, Phoenix :6006). `tools/lab.py run ... --trace` sends every run there as a trace: prompt, answer, tokens, time to first token, speed and pass/fail. It uses no GPU.
 
-> **Why are qwen3.5:4b/9b only in Proposal 1?** They are dense models. PolyStrata runs only the mixture-of-experts architectures it knows, and it refuses a GGUF of any other architecture. See [docs/MODELS.md](docs/MODELS.md#why-qwen35-is-not-in-proposal-2).
+> **Why are qwen3.5:4b/9b only in Solution 1?** They are dense models. PolyStrata runs only the mixture-of-experts architectures it knows, and it refuses a GGUF of any other architecture. See [docs/MODELS.md](docs/MODELS.md#why-qwen35-is-not-in-solution-2).
 
 ## Layout
 
@@ -25,9 +25,9 @@ docs/USAGE.md             how to use the tools: tasks, runs, comparison, dashboa
 tools/lab.py              shared task runner (Python standard library only)
 tasks/*.md                sample tasks (code, reasoning, JSON extraction, summary, long prompt)
 results/                  answers + metrics from every run (git-ignored)
-proposal-1-llamacpp-grafana/
-proposal-2-polystrata/
-proposal-3-vllm/
+solution-1-llamacpp-grafana/
+solution-2-polystrata/
+solution-3-vllm/
 tracing/                  Langfuse + Arize Phoenix (LLM traces from tools/lab.py --trace)
 ```
 
@@ -36,8 +36,8 @@ tracing/                  Langfuse + Arize Phoenix (LLM traces from tools/lab.py
 Only **one** engine should hold the GPU at a time. Stop the other setups first, including `../qwen4-35B-A3B`.
 
 ```bash
-# Proposal 1
-cd proposal-1-llamacpp-grafana
+# Solution 1
+cd solution-1-llamacpp-grafana
 ./launch.sh --build qwen3.5-4b                     # checks, builds llama.cpp once (~15-25 min), downloads
                                                    # the model, starts monitoring + llama.cpp
 ./launch.sh qwen3.5-9b                             # switch model (any name from models.conf or an HF path)
@@ -45,23 +45,23 @@ cd proposal-1-llamacpp-grafana
 ./launch.sh status | stop
 cd .. && tools/lab.py run -e llamacpp -m qwen3.5-9b -t all --no-think --push
 
-# Proposal 2
-cd proposal-2-polystrata
+# Solution 2
+cd solution-2-polystrata
 ./launch.sh --build                                # checks, builds (reuses ../qwen4-35B-A3B's compiled
                                                    # engine if cached), starts; first start downloads the model
 ./launch.sh gemma4 UD-Q3_K_M --metrics             # other model + Prometheus/Grafana
 ./launch.sh status | stop
-cd .. && tools/lab.py run -e strata -m qwen36 -t all                # API key is read from proposal-2-polystrata/.env
+cd .. && tools/lab.py run -e strata -m qwen36 -t all                # API key is read from solution-2-polystrata/.env
 
-# Proposal 3
-cd proposal-3-vllm
+# Solution 3
+cd solution-3-vllm
 ./launch.sh qwen2.5-1.5b-awq                       # checks, pulls vLLM + the model, starts vLLM + monitoring
 scripts/bench.sh                                   # load test at concurrency 1/2/4/8, watch Grafana :3031
 cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all
 
-# Tracing (any proposal, no GPU): add --trace to the proposal's launch.sh, or start it on its own
-proposal-3-vllm/launch.sh qwen2.5-1.5b-awq --trace # vLLM + Langfuse :3050 + Phoenix :6006 (--trace=phoenix for one)
-tracing/launch.sh status | stop                    # login and URLs; tracing stays up when a proposal stops
+# Tracing (any solution, no GPU): add --trace to the solution's launch.sh, or start it on its own
+solution-3-vllm/launch.sh qwen2.5-1.5b-awq --trace # vLLM + Langfuse :3050 + Phoenix :6006 (--trace=phoenix for one)
+tracing/launch.sh status | stop                    # login and URLs; tracing stays up when a solution stops
 tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --trace
 ```
 
@@ -93,7 +93,7 @@ None of these tools are set up here, and none have been tried on this machine. T
 | [lighteval](https://github.com/huggingface/lighteval) | Hugging Face's evaluation toolkit |
 | [EvalPlus](https://github.com/evalplus/evalplus), [Aider's benchmark](https://github.com/Aider-AI/aider/tree/main/benchmark) | Coding benchmarks: HumanEval+/MBPP+ and Aider's code-editing exercises |
 | [GuideLLM](https://github.com/vllm-project/guidellm), [LLMPerf](https://github.com/ray-project/llmperf) | Load and performance tests: throughput and latency under many concurrent requests |
-| llama.cpp `llama-perplexity` | Measures how much quality a quantization loses, in the image already built for Proposal 1 |
+| llama.cpp `llama-perplexity` | Measures how much quality a quantization loses, in the image already built for Solution 1 |
 
 **Observability.**
 

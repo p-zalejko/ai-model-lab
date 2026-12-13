@@ -1,6 +1,6 @@
-# Proposal 3: vLLM + Prometheus/Grafana
+# Solution 3: vLLM + Prometheus/Grafana
 
-[vLLM](https://github.com/vllm-project/vllm) is a high-throughput inference server: PagedAttention KV cache, continuous batching, prefix caching and an OpenAI-compatible API. It shines when **many requests run at once**. This proposal runs it on the 4 GB GTX 1650 (sm_75) and monitors it with Prometheus and Grafana.
+[vLLM](https://github.com/vllm-project/vllm) is a high-throughput inference server: PagedAttention KV cache, continuous batching, prefix caching and an OpenAI-compatible API. It shines when **many requests run at once**. This solution runs it on the 4 GB GTX 1650 (sm_75) and monitors it with Prometheus and Grafana.
 
 ```
 tools/lab.py ──┐                      ┌── /metrics (vllm:*) ──┐
@@ -10,7 +10,7 @@ node-exporter (CPU/RAM), gpu-exporter (VRAM/GPU), cAdvisor ────┘
 
 **Status: not tested on this laptop yet.** The model list and memory settings are a best guess for 4 GB; see "Verify on the first run".
 
-## How it differs from the other proposals
+## How it differs from the other solutions
 
 | | llama.cpp / Ollama (P1) | PolyStrata (P2) | vLLM (P3) |
 |---|---|---|---|
@@ -31,12 +31,12 @@ On a 4 GB card this means **small models**: 4-bit AWQ/GPTQ builds up to ~4B, or 
 | node-exporter, gpu-exporter, cAdvisor | `p3-*` | internal |
 | Open WebUI (profile `chat`) | `p3-open-webui` | 3030 |
 
-The ports and names don't collide with Proposal 1 (`p1-*`) or Proposal 2 (`p2-*`). All three share the GPU, so run one engine at a time.
+The ports and names don't collide with Solution 1 (`p1-*`) or Solution 2 (`p2-*`). All three share the GPU, so run one engine at a time.
 
 ## Launching
 
 ```bash
-cd proposal-3-vllm
+cd solution-3-vllm
 ./launch.sh qwen2.5-1.5b-awq     # first start: pulls the vLLM image (~10 GB) and the model, then loads it
 ./launch.sh qwen3-4b-awq         # switch model (any name from models.conf)
 ./launch.sh Qwen/Qwen3-0.6B      # any Hugging Face repo, without editing models.conf
@@ -81,7 +81,7 @@ The raw metrics are at `curl -s localhost:8280/metrics | grep ^vllm:`. Older vLL
 
 ## Testing
 
-Single-user tasks, comparable with the other proposals:
+Single-user tasks, comparable with the other solutions:
 
 ```bash
 cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --repeat 3
@@ -99,7 +99,7 @@ It prints requests/s, total output tok/s, TTFT and time per output token for eac
 
 ## Tracing (Langfuse + Arize Phoenix)
 
-Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three solutions.
 
 ```bash
 ./launch.sh qwen2.5-1.5b-awq --trace             # vLLM + monitoring + Langfuse + Phoenix (--trace=phoenix for one)

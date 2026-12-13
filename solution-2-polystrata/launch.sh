@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch PolyStrata (Proposal 2) on the GTX 1650, with checks first.
+# Launch PolyStrata (Solution 2) on the GTX 1650, with checks first.
 #
 #   ./launch.sh                # check, start strata, follow the log
 #   ./launch.sh --metrics      # same + Prometheus/Grafana (PolyStrata's dashboard)
@@ -9,7 +9,7 @@
 #   ./launch.sh --build        # build the image first if missing
 #   ./launch.sh --trace        # also start Langfuse + Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status         # what runs, URLs, model
-#   ./launch.sh stop           # stop all Proposal 2 containers (models kept)
+#   ./launch.sh stop           # stop all Solution 2 containers (models kept)
 #
 # Next steps (details in README.md):
 #   1. Wait in the log for "ready: http://127.0.0.1:8080/v1" (inside the container; host port 8180).
@@ -27,7 +27,7 @@ die()   { red "ERROR: $*"; exit 1; }
 
 follow_logs=true; metrics=false; chat=false; build=false; family=""; model=""
 
-# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+# ------------------------------------------------------------------ tracing (../tracing, shared by all solutions)
 trace=""
 trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
     case "$1" in
@@ -44,13 +44,13 @@ start_tracing() {
     sync_tracing_env
     return 0
 }
-sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+sync_tracing_env() {   # copy the tracing logins into this solution's .env, for reference only
     local src=../tracing/.env body
     [ -f "$src" ] && [ -f .env ] || return 0
     body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
     {
         printf '%s\n\n' "$body"
-        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this solution does not use it; Phoenix has no login)"
         echo "LANGFUSE_URL=http://localhost:3050"
         grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
         echo "PHOENIX_URL=http://localhost:6006"
@@ -61,12 +61,12 @@ sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for 
 }
 tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
 tracing_stop_note() {
-    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    if tracing_up; then warn "Tracing keeps running (shared by all solutions). Stop it with: tracing/launch.sh stop"; fi
     return 0
 }
 running() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
 show_status() {
-    echo "== Proposal 2"
+    echo "== Solution 2"
     docker ps --filter name='^p2-' --format '  {{.Names}}\t{{.Status}}' | sort
     if running p2-strata; then
         local fam mod
@@ -84,7 +84,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         stop)
             docker compose --profile chat --profile metrics stop
-            green "Proposal 2 stopped (models kept in data/polystrata/)"; tracing_stop_note; exit 0 ;;
+            green "Solution 2 stopped (models kept in data/polystrata/)"; tracing_stop_note; exit 0 ;;
         status) show_status; exit 0 ;;
         --no-logs) follow_logs=false ;;
         --metrics) metrics=true ;;
