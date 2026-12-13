@@ -1,0 +1,87 @@
+---
+note: the first 80 lines of long-prompt (~3.4k tokens instead of ~17k), for models with a 4096-token context
+max_tokens: 120
+expect: \b(three|3)\b
+---
+This task measures prompt processing speed (a long input, a short answer). Read the log and answer: how many lines have level ERROR? Reply with the number and one sentence.
+
+2026-12-11T10:00:00Z INFO  billing   request id=1000 took 599ms status=200
+2026-12-11T10:00:01Z INFO  scheduler request id=1001 took 222ms status=200
+2026-12-11T10:00:02Z INFO  api       request id=1002 took 447ms status=200
+2026-12-11T10:00:03Z DEBUG api       request id=1003 took 249ms status=200
+2026-12-11T10:00:04Z INFO  scheduler request id=1004 took 437ms status=200
+2026-12-11T10:00:05Z INFO  scheduler request id=1005 took 129ms status=200
+2026-12-11T10:00:06Z INFO  scheduler request id=1006 took 66ms status=200
+2026-12-11T10:00:07Z WARN  scheduler request id=1007 took 409ms status=200
+2026-12-11T10:00:08Z INFO  auth      request id=1008 took 50ms status=200
+2026-12-11T10:00:09Z WARN  auth      request id=1009 took 299ms status=200
+2026-12-11T10:00:10Z DEBUG auth      request id=1010 took 556ms status=200
+2026-12-11T10:00:11Z INFO  scheduler request id=1011 took 318ms status=200
+2026-12-11T10:00:12Z WARN  auth      request id=1012 took 108ms status=200
+2026-12-11T10:00:13Z WARN  scheduler request id=1013 took 657ms status=200
+2026-12-11T10:00:14Z INFO  billing   request id=1014 took 102ms status=200
+2026-12-11T10:00:15Z WARN  api       request id=1015 took 580ms status=200
+2026-12-11T10:00:16Z INFO  scheduler request id=1016 took 213ms status=200
+2026-12-11T10:00:17Z DEBUG scheduler request id=1017 took 440ms status=200
+2026-12-11T10:00:18Z INFO  worker    request id=1018 took 602ms status=200
+2026-12-11T10:00:19Z DEBUG billing   request id=1019 took 309ms status=200
+2026-12-11T10:00:20Z INFO  auth      request id=1020 took 718ms status=200
+2026-12-11T10:00:21Z INFO  api       request id=1021 took 591ms status=200
+2026-12-11T10:00:22Z INFO  scheduler request id=1022 took 509ms status=200
+2026-12-11T10:00:23Z INFO  worker    request id=1023 took 297ms status=200
+2026-12-11T10:00:24Z ERROR scheduler request id=1024 took 77ms status=500
+2026-12-11T10:00:25Z INFO  scheduler request id=1025 took 431ms status=200
+2026-12-11T10:00:26Z INFO  billing   request id=1026 took 158ms status=200
+2026-12-11T10:00:27Z DEBUG worker    request id=1027 took 43ms status=200
+2026-12-11T10:00:28Z INFO  scheduler request id=1028 took 589ms status=200
+2026-12-11T10:00:29Z INFO  billing   request id=1029 took 714ms status=200
+2026-12-11T10:00:30Z INFO  scheduler request id=1030 took 511ms status=200
+2026-12-11T10:00:31Z WARN  worker    request id=1031 took 73ms status=200
+2026-12-11T10:00:32Z INFO  billing   request id=1032 took 488ms status=200
+2026-12-11T10:00:33Z INFO  api       request id=1033 took 751ms status=200
+2026-12-11T10:00:34Z INFO  scheduler request id=1034 took 700ms status=200
+2026-12-11T10:00:35Z DEBUG billing   request id=1035 took 736ms status=200
+2026-12-11T10:00:36Z DEBUG billing   request id=1036 took 26ms status=200
+2026-12-11T10:00:37Z ERROR worker    request id=1037 took 366ms status=500
+2026-12-11T10:00:38Z INFO  scheduler request id=1038 took 122ms status=200
+2026-12-11T10:00:39Z DEBUG api       request id=1039 took 226ms status=200
+2026-12-11T10:00:40Z INFO  auth      request id=1040 took 759ms status=200
+2026-12-11T10:00:41Z INFO  worker    request id=1041 took 403ms status=200
+2026-12-11T10:00:42Z DEBUG api       request id=1042 took 173ms status=200
+2026-12-11T10:00:43Z DEBUG worker    request id=1043 took 565ms status=200
+2026-12-11T10:00:44Z INFO  auth      request id=1044 took 841ms status=200
+2026-12-11T10:00:45Z DEBUG scheduler request id=1045 took 288ms status=200
+2026-12-11T10:00:46Z DEBUG billing   request id=1046 took 702ms status=200
+2026-12-11T10:00:47Z DEBUG auth      request id=1047 took 157ms status=200
+2026-12-11T10:00:48Z INFO  auth      request id=1048 took 157ms status=200
+2026-12-11T10:00:49Z INFO  auth      request id=1049 took 15ms status=200
+2026-12-11T10:00:50Z DEBUG scheduler request id=1050 took 189ms status=200
+2026-12-11T10:00:51Z INFO  billing   request id=1051 took 7ms status=200
+2026-12-11T10:00:52Z INFO  worker    request id=1052 took 550ms status=200
+2026-12-11T10:00:53Z INFO  scheduler request id=1053 took 582ms status=200
+2026-12-11T10:00:54Z INFO  auth      request id=1054 took 710ms status=200
+2026-12-11T10:00:55Z WARN  scheduler request id=1055 took 673ms status=200
+2026-12-11T10:00:56Z INFO  worker    request id=1056 took 894ms status=200
+2026-12-11T10:00:57Z WARN  worker    request id=1057 took 410ms status=200
+2026-12-11T10:00:58Z DEBUG worker    request id=1058 took 109ms status=200
+2026-12-11T10:00:59Z DEBUG worker    request id=1059 took 66ms status=200
+2026-12-11T10:01:00Z INFO  api       request id=1060 took 216ms status=200
+2026-12-11T10:01:01Z DEBUG auth      request id=1061 took 115ms status=200
+2026-12-11T10:01:02Z INFO  scheduler request id=1062 took 56ms status=200
+2026-12-11T10:01:03Z INFO  api       request id=1063 took 583ms status=200
+2026-12-11T10:01:04Z INFO  scheduler request id=1064 took 106ms status=200
+2026-12-11T10:01:05Z INFO  scheduler request id=1065 took 29ms status=200
+2026-12-11T10:01:06Z INFO  auth      request id=1066 took 631ms status=200
+2026-12-11T10:01:07Z DEBUG auth      request id=1067 took 652ms status=200
+2026-12-11T10:01:08Z INFO  billing   request id=1068 took 619ms status=200
+2026-12-11T10:01:09Z INFO  worker    request id=1069 took 128ms status=200
+2026-12-11T10:01:10Z INFO  worker    request id=1070 took 480ms status=200
+2026-12-11T10:01:11Z DEBUG worker    request id=1071 took 322ms status=200
+2026-12-11T10:01:12Z INFO  auth      request id=1072 took 107ms status=200
+2026-12-11T10:01:13Z INFO  billing   request id=1073 took 493ms status=200
+2026-12-11T10:01:14Z INFO  scheduler request id=1074 took 26ms status=200
+2026-12-11T10:01:15Z INFO  scheduler request id=1075 took 373ms status=200
+2026-12-11T10:01:16Z INFO  scheduler request id=1076 took 30ms status=200
+2026-12-11T10:01:17Z ERROR scheduler request id=1077 took 308ms status=500
+2026-12-11T10:01:18Z INFO  billing   request id=1078 took 533ms status=200
+2026-12-11T10:01:19Z INFO  auth      request id=1079 took 367ms status=200

@@ -54,7 +54,8 @@ Prompt text...
 | `math-reasoning` | Multi-step arithmetic. The expected answer is 24 |
 | `json-extract` | Instruction following / structured output |
 | `summarize` | A short summary of a paragraph |
-| `long-prompt` | ~400 log lines with a short question. This is the **prompt processing** test |
+| `long-prompt` | ~400 log lines (~17k tokens) with a short question. This is the **prompt processing** test. It needs a context of ~17.5k tokens |
+| `long-prompt-4k` | The first 80 lines of the same log (~3.4k tokens, answer: 3). For engines started with a 4096-token context, such as vLLM on 4 GB |
 
 Add your own by dropping a new `.md` file into `tasks/`.
 
@@ -74,6 +75,10 @@ tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --trace      # + traces in L
 | `--repeat N` | Runs each task N times. `compare` shows medians |
 | `--push` | Sends the metrics to Solution 1's Pushgateway, which feeds the Grafana "Task runs" row. This works for any engine, PolyStrata included, as long as Solution 1's monitoring is up |
 | `--max-tokens` | Overrides the task's `max_tokens` |
+
+If the engine rejects a request (HTTP 400, e.g. the prompt is longer than the model's context), `lab.py` skips that task, says why, and goes on with the next one. A summary at the end lists the skipped tasks.
+
+**Repeats and prefix caching.** vLLM (prefix caching is on by default) and llama.cpp (`cache_prompt`) reuse the KV cache of a prompt they have just seen. With `--repeat`, the 2nd and later runs of a task then show a tiny TTFT and a huge prompt tok/s (e.g. 0.26 s and 13,000 tok/s instead of 12 s). Take prompt speed from the first run, or compare medians knowing that.
 | `--trace [langfuse\|phoenix]` | Sends each run as a trace to Langfuse and Arize Phoenix (both, or the one named). Start them first with `tracing/launch.sh`. `LAB_TRACE=all` turns it on for every run. See [tracing/README.md](../tracing/README.md) |
 
 Each run prints `ttft_s`, `prompt_tps`, `gen_tps`, `completion_tokens`, `total_s` and `passed`, and it writes two things:

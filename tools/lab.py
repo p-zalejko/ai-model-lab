@@ -93,6 +93,11 @@ def task_names():
 
 # ---------------------------------------------------------------- engines
 
+class RequestRejected(Exception):
+    """The engine refused this one request (HTTP 400/413/422, e.g. prompt longer than the context).
+    The run skips the task and goes on; other errors (engine down, bad key) still stop it."""
+
+
 def _post_stream(url, body, headers, timeout):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", **headers})
@@ -105,7 +110,10 @@ def _post_stream(url, body, headers, timeout):
                     + ("a key" if headers.get("Authorization") else "NO key")
                     + ". Pass --api-key, or check STRATA_API_KEY in solution-2-polystrata/.env;"
                     "\n     if you changed the key after starting, restart: solution-2-polystrata/launch.sh")
-        sys.exit(f"HTTP {e.code} from {url}: {e.read().decode(errors='replace')[:500]}{hint}")
+        detail = e.read().decode(errors='replace')[:500]
+        if e.code in (400, 413, 422):
+            raise RequestRejected(f"HTTP {e.code}: {detail}")
+        sys.exit(f"HTTP {e.code} from {url}: {detail}{hint}")
     except urllib.error.URLError as e:
         sys.exit(f"cannot reach {url}: {e.reason}  (is the engine running?)")
 
@@ -258,6 +266,7 @@ def cmd_run(a):
         session = f"lab-{dt.datetime.now():%Y%m%d-%H%M%S}-{a.engine}-{slug(a.model)}"
         tracer = labtrace.Tracer(targets, session)
 
+    skipped = []
     for name in names:
         task = load_task(name)
         messages = ([{"role": "system", "content": task["system"]}] if task.get("system") else []) \
@@ -266,8 +275,17 @@ def cmd_run(a):
         for i in range(a.repeat):
             print(f"== {a.engine} / {a.model} / {name}  (run {i + 1}/{a.repeat})", flush=True)
             start_ns = time.time_ns()
-            answer, reasoning, m = RUNNERS[eng["api"]](
-                base, a.model, messages, max_tokens, a.no_think, a.timeout, api_key=api_key)
+            try:
+                answer, reasoning, m = RUNNERS[eng["api"]](
+                    base, a.model, messages, max_tokens, a.no_think, a.timeout, api_key=api_key)
+            except RequestRejected as e:
+                msg = str(e)
+                if re.search(r"context length|context window|maximum context|too long|exceeds", msg, re.I):
+                    msg += ("\n     -> the prompt does not fit the model's context. Start the engine with a longer"
+                            " context, or use a shorter task (long-prompt-4k)")
+                print(f"  ! skipped {name}: {msg}", file=sys.stderr)
+                skipped.append(name)
+                break       # the repeats would be rejected the same way
             end_ns = time.time_ns()
             passed = None
             if task.get("expect"):
@@ -310,6 +328,9 @@ def cmd_run(a):
                              "max_tokens": max_tokens, "label": a.label, "file": rec["file"],
                              "start_ns": start_ns, "end_ns": end_ns})
             print(f"   -> {md.relative_to(ROOT)}")
+
+    if skipped:
+        print(f"\nskipped (rejected by the engine): {', '.join(skipped)}", file=sys.stderr)
 
 
 def cmd_compare(a):
