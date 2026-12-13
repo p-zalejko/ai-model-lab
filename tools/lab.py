@@ -5,6 +5,7 @@ Standard library only. Works against:
   ollama    native API  (/api/chat, NDJSON stream with eval_count/eval_duration)
   llamacpp  OpenAI API  (/v1/chat/completions, SSE stream, "timings" in the last chunk)
   strata    OpenAI API  (PolyStrata, same as llamacpp; needs an API key)
+  vllm      OpenAI API  (no "timings": speed is measured on the client, from usage + stream timing)
 
 Examples:
   tools/lab.py tasks
@@ -38,6 +39,7 @@ ENGINES = {
     "ollama":   {"url": os.environ.get("LAB_OLLAMA_URL", "http://127.0.0.1:11444"), "api": "ollama"},
     "llamacpp": {"url": os.environ.get("LAB_LLAMACPP_URL", "http://127.0.0.1:8090"), "api": "openai"},
     "strata":   {"url": os.environ.get("LAB_STRATA_URL", "http://127.0.0.1:8180"), "api": "openai"},
+    "vllm":     {"url": os.environ.get("LAB_VLLM_URL", "http://127.0.0.1:8280"), "api": "openai"},
 }
 PUSHGATEWAY = os.environ.get("LAB_PUSHGATEWAY", "http://127.0.0.1:9091")
 STRATA_ENV_FILE = ROOT / "proposal-2-polystrata" / ".env"
@@ -342,7 +344,7 @@ def main():
     r = sub.add_parser("run", help="send a task to a model")
     r.add_argument("-e", "--engine", choices=ENGINES, required=True)
     r.add_argument("-m", "--model", required=True,
-                   help="ollama: tag (qwen3.5:4b); llamacpp: alias (qwen3.5-4b); strata: family (qwen36)")
+                   help="ollama: tag (qwen3.5:4b); llamacpp: alias (qwen3.5-4b); strata: family (qwen36); vllm: served name")
     r.add_argument("-t", "--task", required=True, help="task name, comma list, or 'all'")
     r.add_argument("--repeat", type=int, default=1)
     r.add_argument("--max-tokens", type=int, help="override the task's max_tokens")

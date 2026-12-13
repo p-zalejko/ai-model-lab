@@ -4,13 +4,13 @@ A local test bench for LLMs. Give a model a task, keep its answer and measure th
 
 Target machine: a GTX 1650 with 4 GB VRAM (sm_75), 31 GiB RAM and 6 cores.
 
-| | [Proposal 1: llama.cpp + Grafana](proposal-1-llamacpp-grafana/) | [Proposal 2: PolyStrata](proposal-2-polystrata/) |
-|---|---|---|
-| Engines | Ollama + Open WebUI (daily work), llama.cpp (test bench) | PolyStrata `strata-poly`, built for sm_75 |
-| Models | **qwen3.5:4b, qwen3.5:9b** | MoE models PolyStrata supports: `qwen36` (default), `gemma4`, `lfm25` |
-| Metrics | Prometheus + Grafana, with exporters for host, GPU and containers, llama.cpp `/metrics`, task results and llama-bench | PolyStrata's Monitor page and `/metrics`, plus optional Prometheus/Grafana with PolyStrata's own dashboard |
-| Start | `./launch.sh [model]` or `./launch.sh --chat` | `./launch.sh [family model]` |
-| UI | Grafana :3001, Open WebUI :3010, llama.cpp :8090 | Monitor :8180, Open WebUI :3020, Grafana :3021 |
+| | [Proposal 1: llama.cpp + Grafana](proposal-1-llamacpp-grafana/) | [Proposal 2: PolyStrata](proposal-2-polystrata/) | [Proposal 3: vLLM](proposal-3-vllm/) |
+|---|---|---|---|
+| Engines | Ollama + Open WebUI (daily work), llama.cpp (test bench) | PolyStrata `strata-poly`, built for sm_75 | vLLM (OpenAI-compatible server with batching) |
+| Models | **qwen3.5:4b, qwen3.5:9b** | MoE models PolyStrata supports: `qwen36` (default), `gemma4`, `lfm25` | Small safetensors/AWQ models (`models.conf`), qwen3.5-4b/9b as experiments |
+| Metrics | Prometheus + Grafana, with exporters for host, GPU and containers, llama.cpp `/metrics`, task results and llama-bench | PolyStrata's Monitor page and `/metrics`, plus optional Prometheus/Grafana with PolyStrata's own dashboard | vLLM `/metrics` (throughput, TTFT/latency percentiles, KV cache) + GPU/host/containers in Grafana; load test with `vllm bench serve` |
+| Start | `./launch.sh [model]` or `./launch.sh --chat` | `./launch.sh [family model]` | `./launch.sh [model]` |
+| UI | Grafana :3001, Open WebUI :3010, llama.cpp :8090 | Monitor :8180, Open WebUI :3020, Grafana :3021 | vLLM :8280, Grafana :3031, Open WebUI :3030 |
 
 > **Why are qwen3.5:4b/9b only in Proposal 1?** They are dense models. PolyStrata runs only the mixture-of-experts architectures it knows, and it refuses a GGUF of any other architecture. See [docs/MODELS.md](docs/MODELS.md#why-qwen35-is-not-in-proposal-2).
 
@@ -25,6 +25,7 @@ tasks/*.md                sample tasks (code, reasoning, JSON extraction, summar
 results/                  answers + metrics from every run (git-ignored)
 proposal-1-llamacpp-grafana/
 proposal-2-polystrata/
+proposal-3-vllm/
 ```
 
 ## Quick start
@@ -47,7 +48,13 @@ cd proposal-2-polystrata
                                                    # engine if cached), starts; first start downloads the model
 ./launch.sh gemma4 UD-Q3_K_M --metrics             # other model + Prometheus/Grafana
 ./launch.sh status | stop
-cd .. && tools/lab.py run -e strata -m qwen36 -t all     # API key is read from proposal-2-polystrata/.env
+cd .. && tools/lab.py run -e strata -m qwen36 -t all
+
+# Proposal 3
+cd proposal-3-vllm
+./launch.sh qwen2.5-1.5b-awq                       # checks, pulls vLLM + the model, starts vLLM + monitoring
+scripts/bench.sh                                   # load test at concurrency 1/2/4/8, watch Grafana :3031
+cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all     # API key is read from proposal-2-polystrata/.env
 ```
 
 Then run `tools/lab.py compare`. The full guide is in [docs/USAGE.md](docs/USAGE.md).
@@ -63,7 +70,6 @@ None of these tools are set up here, and none have been tried on this machine. T
 | [ik_llama.cpp](https://github.com/ikawrakow/ik_llama.cpp) | A llama.cpp fork with faster CPU kernels and extra quantization types | Built for hybrid CPU+GPU and MoE offload, which is the same problem PolyStrata solves |
 | [KTransformers](https://github.com/kvcache-ai/ktransformers) | MoE inference with the experts on the CPU and attention on the GPU | A direct alternative to PolyStrata for large MoE models on a small GPU |
 | [llama-swap](https://github.com/mostlygeek/llama-swap) | A proxy that starts and stops llama.cpp (or any server) per requested model | Switches models on demand, replacing `switch-model.sh` |
-| [vLLM](https://github.com/vllm-project/vllm) | A high-throughput server (PagedAttention, continuous batching), with Prometheus metrics | The reference server for many parallel requests. 4 GB of VRAM limits it to small models |
 | [SGLang](https://github.com/sgl-project/sglang) | A high-throughput server, an alternative to vLLM | Prefix caching and structured output |
 | [ExLlamaV2](https://github.com/turboderp-org/exllamav2) + [TabbyAPI](https://github.com/theroyallab/tabbyAPI) | GPU-only inference in the EXL2 format, with an OpenAI API | Very fast while the whole model fits in VRAM |
 | [KoboldCpp](https://github.com/LostRuins/koboldcpp), [llamafile](https://github.com/Mozilla-Ocho/llamafile) | Single-binary builds of llama.cpp | Simple to run. Useful to compare against a plain llama.cpp build |

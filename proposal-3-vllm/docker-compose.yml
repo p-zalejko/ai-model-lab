@@ -1,0 +1,135 @@
+# Proposal 3: vLLM (OpenAI-compatible server) + Prometheus/Grafana monitoring.
+#
+#   ./launch.sh [model]                     # checks, then monitoring + vLLM (see models.conf)
+#   docker compose up -d                    # the same by hand, model from .env
+#   docker compose --profile chat up -d     # + Open WebUI (http://localhost:3030)
+#
+# vLLM serves /metrics natively (vllm:* names); Prometheus scrapes it every 5 s.
+# Ports and names differ from Proposals 1 and 2, so all three can stay installed side by side.
+# They share the 4 GB GPU: run one engine at a time.
+
+name: ai-lab-p3
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: cdi
+            device_ids: ["nvidia.com/gpu=all"]
+            capabilities: [gpu]
+
+services:
+  vllm:
+    image: vllm/vllm-openai:${VLLM_VERSION:-latest}
+    container_name: p3-vllm
+    restart: "no"
+    ports:
+      - "127.0.0.1:8280:8000"           # OpenAI API, /metrics, /health
+    volumes:
+      - ./data/hf-cache:/root/.cache/huggingface   # model downloads (kept between runs)
+      - ../results/vllm-bench:/results             # scripts/bench.sh output
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+      - VLLM_LOGGING_LEVEL=${VLLM_LOGGING_LEVEL:-INFO}
+    ipc: host                           # PyTorch shared memory (recommended by vLLM's Docker docs)
+    # The model and the flags tuned for a 4 GB Turing GPU. launch.sh writes VLLM_* from models.conf.
+    command: >
+      --model ${VLLM_MODEL:-Qwen/Qwen2.5-1.5B-Instruct-AWQ}
+      --served-model-name ${VLLM_ALIAS:-qwen2.5-1.5b-awq}
+      --dtype half
+      --gpu-memory-utilization ${VLLM_GPU_MEM:-0.80}
+      --max-model-len ${VLLM_MAX_LEN:-4096}
+      --max-num-seqs ${VLLM_MAX_SEQS:-8}
+      --host 0.0.0.0 --port 8000
+      ${VLLM_MODEL_ARGS:-}
+      ${VLLM_EXTRA_ARGS:-}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+    <<: *gpu
+
+  open-webui:
+    profiles: ["chat"]
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: p3-open-webui
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3030:8080"
+    volumes:
+      - ./data/open-webui:/app/backend/data
+    environment:
+      - WEBUI_AUTH=true
+      - ENABLE_OLLAMA_API=false
+      - ENABLE_OPENAI_API=true
+      - OPENAI_API_BASE_URLS=http://vllm:8000/v1
+      - OPENAI_API_KEYS=none
+
+  # ------------------------------------------------------------ monitoring
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: p3-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "127.0.0.1:9290:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: p3-grafana
+    restart: unless-stopped
+    depends_on: [prometheus]
+    ports:
+      - "127.0.0.1:3031:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/vllm-lab.json
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    container_name: p3-node-exporter
+    restart: unless-stopped
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+  gpu-exporter:
+    image: utkuozdemir/nvidia_gpu_exporter:1.3.2
+    container_name: p3-gpu-exporter
+    restart: unless-stopped
+    <<: *gpu
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    container_name: p3-cadvisor
+    restart: unless-stopped
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=5s"]
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+
+volumes:
+  prometheus-data:
+  grafana-data:

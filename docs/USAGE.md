@@ -12,11 +12,12 @@ The workflow is the same for every engine:
 |---|---|---|---|
 | `ollama` | `cd proposal-1-llamacpp-grafana && ./launch.sh --chat` | Ollama tag: `qwen3.5:4b`, `qwen3.5:9b` | `http://127.0.0.1:11444` |
 | `llamacpp` | `cd proposal-1-llamacpp-grafana && ./launch.sh qwen3.5-4b` | Name from `models.conf`: `qwen3.5-4b`, `qwen3.5-9b`, … | `http://127.0.0.1:8090` |
+| `vllm` | `cd proposal-3-vllm && ./launch.sh qwen2.5-1.5b-awq` | Name from `proposal-3-vllm/models.conf` | `http://127.0.0.1:8280` |
 | `strata` | `cd proposal-2-polystrata && ./launch.sh` | Family: `qwen36`, `gemma4`, … | `http://127.0.0.1:8180` (key: `$STRATA_API_KEY`) |
 
 To test other models, add a line to `proposal-1-llamacpp-grafana/models.conf`. See [Adding another model](../proposal-1-llamacpp-grafana/README.md#adding-another-model). For Ollama, any pulled tag works as it is.
 
-Override a URL with `--url` or with the variables `LAB_OLLAMA_URL`, `LAB_LLAMACPP_URL` and `LAB_STRATA_URL`. The same code can then test a model on **another server**, for example `--url http://gpu-box:8080`. The `--label` text is saved with every result, so you can tell runs apart later.
+Override a URL with `--url` or with the variables `LAB_OLLAMA_URL`, `LAB_LLAMACPP_URL`, `LAB_STRATA_URL` and `LAB_VLLM_URL`. The same code can then test a model on **another server**, for example `--url http://gpu-box:8080`. The `--label` text is saved with every result, so you can tell runs apart later.
 
 Switching between engines on this 4 GB GPU:
 
@@ -124,6 +125,8 @@ The script stops the llama.cpp server first, because llama-bench needs the GPU. 
 | Containers | RAM and CPU per container (`p1-*`, `p2-*`) | cAdvisor |
 
 Ollama has no Prometheus endpoint, so its speed appears only through `lab.py --push`. Its memory and CPU appear in the Containers row.
+
+**Proposal 3, vLLM: http://localhost:3031** (dashboard "vLLM Lab"). It shows throughput, both summed over requests and per request, TTFT, inter-token and end-to-end latency percentiles, KV cache use, prefix cache hits and preemptions. It also has GPU, host and container rows. `proposal-3-vllm/scripts/bench.sh` runs a load test at several concurrency levels. See [proposal-3-vllm/README.md](../proposal-3-vllm/README.md#monitoring).
 
 **Proposal 2, PolyStrata:**
 - http://localhost:8180 is PolyStrata's Monitor page: the active model, GPU/CPU/RAM and the request log (turn it on in the Requests tab).
