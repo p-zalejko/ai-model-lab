@@ -65,6 +65,7 @@ tools/lab.py run -e llamacpp -m qwen3.5-4b -t code-linked-list
 tools/lab.py run -e llamacpp -m qwen3.5-4b -t all --no-think --repeat 3 --push
 tools/lab.py run -e ollama   -m qwen3.5:9b -t long-prompt,json-extract --push --label "ollama default"
 tools/lab.py run -e strata -m qwen36 -t all       # key read from proposal-2-polystrata/.env
+tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --trace      # + traces in Langfuse and Phoenix
 ```
 
 | Option | Meaning |
@@ -73,6 +74,7 @@ tools/lab.py run -e strata -m qwen36 -t all       # key read from proposal-2-pol
 | `--repeat N` | Runs each task N times. `compare` shows medians |
 | `--push` | Sends the metrics to Proposal 1's Pushgateway, which feeds the Grafana "Task runs" row. This works for any engine, PolyStrata included, as long as Proposal 1's monitoring is up |
 | `--max-tokens` | Overrides the task's `max_tokens` |
+| `--trace [langfuse\|phoenix]` | Sends each run as a trace to Langfuse and Arize Phoenix (both, or the one named). Start them first with `tracing/launch.sh`. `LAB_TRACE=all` turns it on for every run. See [tracing/README.md](../tracing/README.md) |
 
 Each run prints `ttft_s`, `prompt_tps`, `gen_tps`, `completion_tokens`, `total_s` and `passed`, and it writes two things:
 - `results/<time>_<engine>_<model>_<task>.md`, with the metrics, the prompt, the reasoning (if any) and the answer, so you can **check the result**.
@@ -132,6 +134,8 @@ Ollama has no Prometheus endpoint, so its speed appears only through `lab.py --p
 - http://localhost:8180 is PolyStrata's Monitor page: the active model, GPU/CPU/RAM and the request log (turn it on in the Requests tab).
 - `./launch.sh --metrics` also starts Prometheus (:9190) and Grafana (:3021) with PolyStrata's own dashboard "Strata (and vLLM)". It shows `vllm:*` request and latency metrics and `strata:*` engine, GPU and RAM metrics.
 - Prometheus at :9190 holds only PolyStrata's own metrics. For host, GPU and per-container graphs while PolyStrata runs, keep Proposal 1's monitoring up (`docker compose up -d` in proposal 1): the exporters and cAdvisor see every container.
+
+**Tracing, any proposal: Langfuse http://localhost:3050, Phoenix http://localhost:6006.** These show single runs rather than graphs over time: the prompt, the answer and reasoning, tokens, time to first token, speed and the pass/fail check. Runs of one `lab.py` command are grouped as a session. Start with `tracing/launch.sh`, then use `lab.py run ... --trace`. See [tracing/README.md](../tracing/README.md).
 
 ## 7. Recording results
 

@@ -8,6 +8,7 @@
 #   ./launch.sh --chat               # monitoring + Ollama + Open WebUI (stops llama.cpp)
 #   ./launch.sh --monitoring         # monitoring only (Grafana, Prometheus, exporters)
 #   ./launch.sh --build ...          # build the llama.cpp image first if missing (~15-25 min)
+#   ./launch.sh ... --trace          # also start Langfuse + Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status               # what runs, URLs, loaded model
 #   ./launch.sh stop                 # stop all Proposal 1 containers (data kept)
 #
@@ -22,6 +23,44 @@ warn()  { printf '\033[33m%s\033[0m\n' "$*"; }
 die()   { red "ERROR: $*"; exit 1; }
 
 COMPOSE=(docker compose --profile bench --profile chat)
+
+# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+trace=""
+trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
+    case "$1" in
+        --trace) trace=all ;;
+        --trace=langfuse|--trace=phoenix|--trace=all) trace="${1#--trace=}" ;;
+        *) die "$1: use --trace, --trace=langfuse or --trace=phoenix" ;;
+    esac
+}
+tracing_up() { docker ps --format '{{.Names}}' | grep -q '^tr-'; }
+start_tracing() {
+    [ -n "$trace" ] || return 0
+    echo "== Tracing: ${trace/all/langfuse + phoenix}"
+    ../tracing/launch.sh "$trace" --no-wait || warn "Tracing did not start (see above); going on without it"
+    sync_tracing_env
+    return 0
+}
+sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+    local src=../tracing/.env body
+    [ -f "$src" ] && [ -f .env ] || return 0
+    body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
+    {
+        printf '%s\n\n' "$body"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "LANGFUSE_URL=http://localhost:3050"
+        grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
+        echo "PHOENIX_URL=http://localhost:6006"
+        echo "# --- end of tracing"
+    } > .env
+    chmod 600 .env
+    return 0
+}
+tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
+tracing_stop_note() {
+    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    return 0
+}
 IMAGE=llamacpp-full:sm75
 
 # ------------------------------------------------------------------ args
@@ -30,13 +69,14 @@ while [ $# -gt 0 ]; do
     case "$1" in
         stop)
             "${COMPOSE[@]}" stop
-            green "Proposal 1 stopped (models, Prometheus and Grafana data kept)"; exit 0 ;;
+            green "Proposal 1 stopped (models, Prometheus and Grafana data kept)"; tracing_stop_note; exit 0 ;;
         status) mode=status; shift ;;
         --chat) mode=chat; shift ;;
         --monitoring) mode=monitoring; shift ;;
         --build) build=true; shift ;;
+        --trace|--trace=*) trace_arg "$1"; shift ;;
         --ngl) ngl="${2:?--ngl needs a number}"; shift 2 ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        -h|--help) awk 'NR > 1 && /^#/ {print; next} NR > 1 {exit}' "$0"; exit 0 ;;
         -*) die "unknown option $1 (see ./launch.sh --help)" ;;
         *) model="$1"; shift ;;
     esac
@@ -58,6 +98,7 @@ show_status() {
         echo "  Ollama      http://localhost:11444  loaded: $(docker exec p1-ollama ollama ps 2>/dev/null | awk 'NR>1 {print $1}' | tr '\n' ' ')"
         echo "  Open WebUI  http://localhost:3010"
     fi
+    tracing_status
     return 0
 }
 [ "$mode" = status ] && { show_status; exit 0; }
@@ -122,6 +163,7 @@ if [ "$mode" = bench ]; then
 fi
 
 # ------------------------------------------------------------------ start
+start_tracing
 echo "== Monitoring"
 docker compose up -d
 green "Grafana http://localhost:3001  Prometheus http://localhost:9090  Pushgateway http://localhost:9091"

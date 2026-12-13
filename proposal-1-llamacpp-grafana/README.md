@@ -43,6 +43,7 @@ The ports differ from `../qwen4-35B-A3B` (11434, 3000, 8080, 8081), so the two s
 ./launch.sh unsloth/gemma-3-4b-it-GGUF/gemma-3-4b-it-Q4_K_M.gguf   # any Hugging Face GGUF
 ./launch.sh                        # the model from the last run (.env)
 ./launch.sh --chat                 # monitoring + Ollama + Open WebUI (stops llama.cpp)
+./launch.sh qwen3.5-4b --trace     # also Langfuse :3050 and Phoenix :6006 (../tracing); --trace=phoenix for one
 ./launch.sh --monitoring           # monitoring only
 ./launch.sh status                 # containers, URLs, loaded model
 ./launch.sh stop                   # stop everything (data kept)
@@ -96,6 +97,25 @@ scripts/bench.sh qwen3.5-9b -ngl 12,16,20,24
 # Ollama: same tasks with -e ollama -m qwen3.5:4b / qwen3.5:9b
 cd .. && tools/lab.py compare
 ```
+
+## Tracing (Langfuse + Arize Phoenix)
+
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+
+```bash
+./launch.sh qwen3.5-4b --trace                   # llama.cpp + monitoring + Langfuse + Phoenix (--trace=phoenix for one)
+cd .. && tools/lab.py run -e llamacpp -m qwen3.5-4b -t all --no-think --push --trace
+tools/lab.py run -e ollama -m qwen3.5:4b -t all --no-think --trace     # after ./launch.sh --chat
+```
+
+| Tool | URL | What to open |
+|---|---|---|
+| Langfuse | http://localhost:3050 (login: `../tracing/launch.sh status`) | *Traces* (filter by tag `engine:…`, `model:…`, `fail`), *Sessions*, *Generations*, scores `expect`, `gen_tps`, `prompt_tps`, `ttft_s` |
+| Phoenix | http://localhost:6006 | Project `ai-model-lab`: spans, traces and sessions; annotations `expect` and `gen_tps` |
+
+`--push` and `--trace` go well together: the Grafana "Task runs" row shows the trend, a trace shows what was behind one point of it. The speeds in the traces come from the engines' own timings (llama.cpp `timings`, Ollama `eval_count/eval_duration`), the same numbers as in `results/`. Not traced: chats in Open WebUI and `llama-bench`, which don't go through `lab.py`.
+
+`launch.sh stop` leaves tracing running; stop it with `../tracing/launch.sh stop`. Details, and what is still unverified, are in [tracing/README.md](../tracing/README.md).
 
 ## Adding another model
 

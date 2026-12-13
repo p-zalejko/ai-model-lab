@@ -10,14 +10,16 @@ Target machine: a GTX 1650 with 4 GB VRAM (sm_75), 31 GiB RAM and 6 cores.
 | Models | **qwen3.5:4b, qwen3.5:9b** | MoE models PolyStrata supports: `qwen36` (default), `gemma4`, `lfm25` | Small safetensors/AWQ models (`models.conf`), qwen3.5-4b/9b as experiments |
 | Metrics | Prometheus + Grafana, with exporters for host, GPU and containers, llama.cpp `/metrics`, task results and llama-bench | PolyStrata's Monitor page and `/metrics`, plus optional Prometheus/Grafana with PolyStrata's own dashboard | vLLM `/metrics` (throughput, TTFT/latency percentiles, KV cache) + GPU/host/containers in Grafana; load test with `vllm bench serve` |
 | Start | `./launch.sh [model]` or `./launch.sh --chat` | `./launch.sh [family model]` | `./launch.sh [model]` |
+| Tracing | `--trace` on any `launch.sh` also starts Langfuse + Phoenix ([tracing/](tracing/)) | same | same |
 | UI | Grafana :3001, Open WebUI :3010, llama.cpp :8090 | Monitor :8180, Open WebUI :3020, Grafana :3021 | vLLM :8280, Grafana :3031, Open WebUI :3030 |
+
+**Plus, for any proposal: [LLM tracing with Langfuse + Arize Phoenix](tracing/)** (`tracing/launch.sh`, Langfuse :3050, Phoenix :6006). `tools/lab.py run ... --trace` sends every run there as a trace: prompt, answer, tokens, time to first token, speed and pass/fail. It uses no GPU.
 
 > **Why are qwen3.5:4b/9b only in Proposal 1?** They are dense models. PolyStrata runs only the mixture-of-experts architectures it knows, and it refuses a GGUF of any other architecture. See [docs/MODELS.md](docs/MODELS.md#why-qwen35-is-not-in-proposal-2).
 
 ## Layout
 
 ```
-spec.md, PLAN.md          requirements and design
 docs/MODELS.md            how to get the models (Ollama, Hugging Face GGUF, PolyStrata)
 docs/USAGE.md             how to use the tools: tasks, runs, comparison, dashboards
 tools/lab.py              shared task runner (Python standard library only)
@@ -26,6 +28,7 @@ results/                  answers + metrics from every run (git-ignored)
 proposal-1-llamacpp-grafana/
 proposal-2-polystrata/
 proposal-3-vllm/
+tracing/                  Langfuse + Arize Phoenix (LLM traces from tools/lab.py --trace)
 ```
 
 ## Quick start
@@ -48,13 +51,18 @@ cd proposal-2-polystrata
                                                    # engine if cached), starts; first start downloads the model
 ./launch.sh gemma4 UD-Q3_K_M --metrics             # other model + Prometheus/Grafana
 ./launch.sh status | stop
-cd .. && tools/lab.py run -e strata -m qwen36 -t all
+cd .. && tools/lab.py run -e strata -m qwen36 -t all                # API key is read from proposal-2-polystrata/.env
 
 # Proposal 3
 cd proposal-3-vllm
 ./launch.sh qwen2.5-1.5b-awq                       # checks, pulls vLLM + the model, starts vLLM + monitoring
 scripts/bench.sh                                   # load test at concurrency 1/2/4/8, watch Grafana :3031
-cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all     # API key is read from proposal-2-polystrata/.env
+cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all
+
+# Tracing (any proposal, no GPU): add --trace to the proposal's launch.sh, or start it on its own
+proposal-3-vllm/launch.sh qwen2.5-1.5b-awq --trace # vLLM + Langfuse :3050 + Phoenix :6006 (--trace=phoenix for one)
+tracing/launch.sh status | stop                    # login and URLs; tracing stays up when a proposal stops
+tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --trace
 ```
 
 Then run `tools/lab.py compare`. The full guide is in [docs/USAGE.md](docs/USAGE.md).
@@ -91,7 +99,6 @@ None of these tools are set up here, and none have been tried on this machine. T
 
 | Tool | What it is |
 |---|---|
-| [Langfuse](https://github.com/langfuse/langfuse), [Arize Phoenix](https://github.com/Arize-ai/phoenix) | Trace every prompt and answer, with latency, token counts, scores and datasets. Self-hosted in Docker |
 | [OpenLIT](https://github.com/openlit/openlit) | OpenTelemetry for LLM apps plus GPU metrics. It could feed the existing Prometheus/Grafana |
-| [LiteLLM proxy](https://github.com/BerriAI/litellm) | One OpenAI-compatible endpoint in front of Ollama, llama.cpp and PolyStrata, with routing, logging and Prometheus metrics |
+| [LiteLLM proxy](https://github.com/BerriAI/litellm) | One OpenAI-compatible endpoint in front of Ollama, llama.cpp, PolyStrata and vLLM, with routing, logging and Prometheus metrics. Its Langfuse/Phoenix callbacks would also trace Open WebUI chats |
 | [nvtop](https://github.com/Syllo/nvtop), [btop](https://github.com/aristocratos/btop) | Live GPU and system monitoring in the terminal, with no setup |

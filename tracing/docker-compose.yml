@@ -1,0 +1,190 @@
+# LLM tracing: Langfuse + Arize Phoenix, next to any of the three proposals.
+#
+# These tools don't read engine metrics like Prometheus does: the client sends them a trace of each
+# request (prompt, answer, model, tokens, timings). Here the client is tools/lab.py with --trace.
+# They use no GPU, so they can run alongside Proposal 1, 2 or 3.
+#
+# Start with ./launch.sh (it creates .env with random secrets first). Ports, all on 127.0.0.1:
+#   3050  Langfuse UI + API (OTLP: /api/public/otel/v1/traces)
+#   6006  Phoenix UI + OTLP over HTTP (/v1/traces)      4317  Phoenix OTLP over gRPC
+#   9590  MinIO S3 API (Langfuse media uploads from the browser)
+#
+# Based on Langfuse's own docker-compose.yml (v4), cut down to what a single local user needs:
+# no AI gateway, databases not published on the host, telemetry off.
+
+name: ai-lab-tracing
+
+x-langfuse-env: &langfuse-env
+  NEXTAUTH_URL: http://localhost:3050
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?run ./launch.sh to create .env}@postgres:5432/postgres
+  SALT: ${LANGFUSE_SALT:?run ./launch.sh}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?run ./launch.sh}      # 64 hex chars
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run ./launch.sh}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_USE_AZURE_BLOB: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?run ./launch.sh}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD:?run ./launch.sh}
+  REDIS_TLS_ENABLED: "false"
+
+x-langfuse-depends: &langfuse-depends
+  postgres:   { condition: service_healthy }
+  clickhouse: { condition: service_healthy }
+  minio:      { condition: service_healthy }
+  redis:      { condition: service_healthy }
+
+services:
+  # ------------------------------------------------------------------ Langfuse
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: tr-langfuse-web
+    profiles: [langfuse]
+    restart: unless-stopped
+    depends_on: *langfuse-depends
+    ports:
+      - "127.0.0.1:3050:3000"
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?run ./launch.sh}
+      # The browser uploads media straight to MinIO, so it needs the host-side address
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9590
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
+      # Headless setup: organization, project with fixed API keys, and one user (see .env)
+      LANGFUSE_INIT_ORG_ID: ai-model-lab
+      LANGFUSE_INIT_ORG_NAME: AI model lab
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-ai-model-lab}
+      LANGFUSE_INIT_PROJECT_NAME: ai-model-lab
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?run ./launch.sh}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?run ./launch.sh}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_USER_EMAIL:-admin@example.com}
+      LANGFUSE_INIT_USER_NAME: lab
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_USER_PASSWORD:?run ./launch.sh}
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: tr-langfuse-worker
+    profiles: [langfuse]
+    restart: unless-stopped
+    depends_on: *langfuse-depends
+    environment: *langfuse-env
+
+  postgres:
+    image: docker.io/postgres:17
+    container_name: tr-postgres
+    profiles: [langfuse]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:${CLICKHOUSE_VERSION:-26.3.62.3}
+    container_name: tr-clickhouse
+    profiles: [langfuse]
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  minio:
+    image: cgr.dev/chainguard/minio
+    container_name: tr-minio
+    profiles: [langfuse]
+    restart: unless-stopped
+    entrypoint: sh
+    # create the 'langfuse' bucket before starting the server
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:9590:9000"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
+  redis:
+    image: docker.io/redis:7
+    container_name: tr-redis
+    profiles: [langfuse]
+    restart: unless-stopped
+    command: --requirepass ${REDIS_PASSWORD} --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  # ------------------------------------------------------------------ Arize Phoenix
+  phoenix:
+    image: docker.io/arizephoenix/phoenix:${PHOENIX_VERSION:-latest}
+    container_name: tr-phoenix
+    profiles: [phoenix]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6006:6006"           # UI + OTLP/HTTP (protobuf only) at /v1/traces
+      - "127.0.0.1:4317:4317"           # OTLP/gRPC, for OpenTelemetry SDKs
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data    # SQLite database lives here
+      PHOENIX_TELEMETRY_ENABLED: "false"
+      # Phoenix turns its login on by itself when it listens on all interfaces (as in Docker), and then
+      # also wants an API key for traces. The ports are bound to 127.0.0.1 only, so leave it off.
+      PHOENIX_ENABLE_AUTH: "false"
+    volumes:
+      - phoenix_data:/mnt/data
+
+volumes:
+  postgres_data:
+  clickhouse_data:
+  clickhouse_logs:
+  minio_data:
+  redis_data:
+  phoenix_data:

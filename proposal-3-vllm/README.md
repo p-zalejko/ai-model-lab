@@ -41,6 +41,7 @@ cd proposal-3-vllm
 ./launch.sh qwen3-4b-awq         # switch model (any name from models.conf)
 ./launch.sh Qwen/Qwen3-0.6B      # any Hugging Face repo, without editing models.conf
 ./launch.sh --chat               # + Open WebUI on :3030
+./launch.sh --trace              # + Langfuse :3050 and Phoenix :6006 (../tracing); --trace=phoenix for one
 ./launch.sh status | logs | stop
 ```
 
@@ -95,6 +96,24 @@ scripts/bench.sh -c "1 8 16" -i 1024 -o 256   # input + output must fit --max-mo
 ```
 
 It prints requests/s, total output tok/s, TTFT and time per output token for each concurrency level, and saves the JSON to `../results/vllm-bench/`. Total tok/s should rise with concurrency until the KV cache or the GPU is full. That rise is the batching that llama.cpp and Ollama, tuned here for one request, don't do.
+
+## Tracing (Langfuse + Arize Phoenix)
+
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+
+```bash
+./launch.sh qwen2.5-1.5b-awq --trace             # vLLM + monitoring + Langfuse + Phoenix (--trace=phoenix for one)
+cd .. && tools/lab.py run -e vllm -m qwen2.5-1.5b-awq -t all --repeat 3 --trace
+```
+
+| Tool | URL | What to open |
+|---|---|---|
+| Langfuse | http://localhost:3050 (login: `../tracing/launch.sh status`) | *Traces* (filter by tag `engine:…`, `model:…`, `fail`), *Sessions*, *Generations*, scores `expect`, `gen_tps`, `prompt_tps`, `ttft_s` |
+| Phoenix | http://localhost:6006 | Project `ai-model-lab`: spans, traces and sessions; annotations `expect` and `gen_tps` |
+
+vLLM sends no per-request timings, so the speeds in the traces are measured by `lab.py` on the client (`source: client`); the Grafana dashboard has vLLM's own TTFT and latency percentiles to compare with. Not traced: `scripts/bench.sh` (its requests go from `vllm bench serve` inside the container, not through `lab.py`) and chats in Open WebUI.
+
+`launch.sh stop` leaves tracing running; stop it with `../tracing/launch.sh stop`. Details, and what is still unverified, are in [tracing/README.md](../tracing/README.md).
 
 ## Settings (`.env`)
 

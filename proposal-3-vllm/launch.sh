@@ -5,6 +5,7 @@
 #   ./launch.sh qwen3-4b-awq             # a model from models.conf (written to .env)
 #   ./launch.sh Qwen/Qwen3-0.6B          # any Hugging Face repo (safetensors), name = repo name lower-cased
 #   ./launch.sh qwen3-0.6b --chat        # + Open WebUI (http://localhost:3030)
+#   ./launch.sh qwen3-0.6b --trace       # + Langfuse and Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status                   # containers, URLs, served model
 #   ./launch.sh stop                     # stop all Proposal 3 containers (downloads kept)
 #   ./launch.sh logs                     # follow the vLLM log
@@ -40,18 +41,59 @@ show_status() {
     running p3-grafana    && echo "  Grafana     http://localhost:3031  (dashboard: vLLM Lab)"
     running p3-prometheus && echo "  Prometheus  http://localhost:9290/targets"
     running p3-open-webui && echo "  Open WebUI  http://localhost:3030"
+    tracing_status
     return 0
 }
+
+# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+trace=""
+trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
+    case "$1" in
+        --trace) trace=all ;;
+        --trace=langfuse|--trace=phoenix|--trace=all) trace="${1#--trace=}" ;;
+        *) die "$1: use --trace, --trace=langfuse or --trace=phoenix" ;;
+    esac
+}
+tracing_up() { docker ps --format '{{.Names}}' | grep -q '^tr-'; }
+start_tracing() {
+    [ -n "$trace" ] || return 0
+    echo "== Tracing: ${trace/all/langfuse + phoenix}"
+    ../tracing/launch.sh "$trace" --no-wait || warn "Tracing did not start (see above); going on without it"
+    sync_tracing_env
+    return 0
+}
+sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+    local src=../tracing/.env body
+    [ -f "$src" ] && [ -f .env ] || return 0
+    body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
+    {
+        printf '%s\n\n' "$body"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "LANGFUSE_URL=http://localhost:3050"
+        grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
+        echo "PHOENIX_URL=http://localhost:6006"
+        echo "# --- end of tracing"
+    } > .env
+    chmod 600 .env
+    return 0
+}
+tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
+tracing_stop_note() {
+    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    return 0
+}
+
 
 # ------------------------------------------------------------------ args
 target=""; chat=false
 while [ $# -gt 0 ]; do
     case "$1" in
-        stop) docker compose --profile chat stop; green "Proposal 3 stopped (models kept in data/hf-cache/)"; exit 0 ;;
+        stop) docker compose --profile chat stop; green "Proposal 3 stopped (models kept in data/hf-cache/)"; tracing_stop_note; exit 0 ;;
         status) [ -f .env ] || cp .env.example .env; show_status; exit 0 ;;
         logs) exec docker logs -f p3-vllm ;;
         --chat) chat=true ;;
-        -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+        --trace|--trace=*) trace_arg "$1" ;;
+        -h|--help) awk 'NR > 1 && /^#/ {print; next} NR > 1 {exit}' "$0"; exit 0 ;;
         -*) die "unknown option $1 (see ./launch.sh --help)" ;;
         *) target="$1" ;;
     esac
@@ -130,6 +172,7 @@ fi
 mkdir -p data/hf-cache ../results/vllm-bench
 
 # ------------------------------------------------------------------ start
+start_tracing
 echo "== Starting vLLM + monitoring"
 docker compose up -d
 $chat && docker compose --profile chat up -d open-webui

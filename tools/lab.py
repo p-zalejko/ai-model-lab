@@ -11,6 +11,7 @@ Examples:
   tools/lab.py tasks
   tools/lab.py run -e llamacpp -m qwen3.5-4b -t code-linked-list --no-think
   tools/lab.py run -e ollama   -m qwen3.5:9b -t all --repeat 3 --push
+  tools/lab.py run -e vllm     -m qwen2.5-1.5b-awq -t all --trace      # + Langfuse/Phoenix (tracing/)
   tools/lab.py compare
   tools/lab.py push-bench results/bench/2026-12-11_qwen3.5-4b.json --model qwen3.5-4b
 
@@ -30,11 +31,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import labtrace
+
 ROOT = Path(__file__).resolve().parent.parent
 TASKS_DIR = ROOT / "tasks"
 RESULTS_DIR = ROOT / "results"
 
-# Defaults match the ports in PLAN.md. Override with --url or the env vars.
+# Default ports of the proposals' compose files. Override with --url or the env vars.
 ENGINES = {
     "ollama":   {"url": os.environ.get("LAB_OLLAMA_URL", "http://127.0.0.1:11444"), "api": "ollama"},
     "llamacpp": {"url": os.environ.get("LAB_LLAMACPP_URL", "http://127.0.0.1:8090"), "api": "openai"},
@@ -249,6 +252,11 @@ def cmd_run(a):
         sys.exit(f"no PolyStrata API key: set STRATA_API_KEY in {STRATA_ENV_FILE} or pass --api-key")
     names = task_names() if a.task == "all" else a.task.split(",")
     RESULTS_DIR.mkdir(exist_ok=True)
+    tracer = None
+    targets = labtrace.parse_targets(a.trace)
+    if targets:
+        session = f"lab-{dt.datetime.now():%Y%m%d-%H%M%S}-{a.engine}-{slug(a.model)}"
+        tracer = labtrace.Tracer(targets, session)
 
     for name in names:
         task = load_task(name)
@@ -257,8 +265,10 @@ def cmd_run(a):
         max_tokens = a.max_tokens or int(task.get("max_tokens", 512))
         for i in range(a.repeat):
             print(f"== {a.engine} / {a.model} / {name}  (run {i + 1}/{a.repeat})", flush=True)
+            start_ns = time.time_ns()
             answer, reasoning, m = RUNNERS[eng["api"]](
                 base, a.model, messages, max_tokens, a.no_think, a.timeout, api_key=api_key)
+            end_ns = time.time_ns()
             passed = None
             if task.get("expect"):
                 passed = bool(re.search(task["expect"], answer, re.I | re.S))
@@ -292,6 +302,13 @@ def cmd_run(a):
                     "lab_task_passed": (None if passed is None else int(passed), "1 if the answer matched 'expect'"),
                     "lab_task_last_run_timestamp_seconds": (time.time(), "When the run finished"),
                 }, a.pushgateway)
+            if tracer:
+                tracer.send({"engine": a.engine, "model": a.model, "task": name, "run": i + 1,
+                             "prompt": task["prompt"], "messages": messages, "answer": answer,
+                             "reasoning": reasoning, "metrics": m, "passed": passed,
+                             "expect": task.get("expect"), "no_think": a.no_think,
+                             "max_tokens": max_tokens, "label": a.label, "file": rec["file"],
+                             "start_ns": start_ns, "end_ns": end_ns})
             print(f"   -> {md.relative_to(ROOT)}")
 
 
@@ -355,6 +372,10 @@ def main():
     r.add_argument("--timeout", type=float, default=900)
     r.add_argument("--push", action="store_true", help="push metrics to the Pushgateway (Proposal 1)")
     r.add_argument("--pushgateway", default=PUSHGATEWAY)
+    r.add_argument("--trace", nargs="?", const="all", default=os.environ.get("LAB_TRACE"),
+                   metavar="TARGETS",
+                   help="send each run as a trace to Langfuse and Phoenix (tracing/ stack); "
+                        "--trace langfuse or --trace phoenix for one. Default: $LAB_TRACE")
     r.set_defaults(fn=cmd_run)
 
     c = sub.add_parser("compare", help="table of median results per task/engine/model")

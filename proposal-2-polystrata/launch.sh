@@ -7,6 +7,7 @@
 #   ./launch.sh --no-logs      # do not follow the log
 #   ./launch.sh qwen36 UD-Q2_K_XL   # another family/model (saved to .env; downloads on first start)
 #   ./launch.sh --build        # build the image first if missing
+#   ./launch.sh --trace        # also start Langfuse + Phoenix (../tracing); --trace=phoenix for one
 #   ./launch.sh status         # what runs, URLs, model
 #   ./launch.sh stop           # stop all Proposal 2 containers (models kept)
 #
@@ -25,6 +26,44 @@ warn()  { printf '\033[33m%s\033[0m\n' "$*"; }
 die()   { red "ERROR: $*"; exit 1; }
 
 follow_logs=true; metrics=false; chat=false; build=false; family=""; model=""
+
+# ------------------------------------------------------------------ tracing (../tracing, shared by all proposals)
+trace=""
+trace_arg() {   # --trace -> both tools, --trace=phoenix|langfuse -> one
+    case "$1" in
+        --trace) trace=all ;;
+        --trace=langfuse|--trace=phoenix|--trace=all) trace="${1#--trace=}" ;;
+        *) die "$1: use --trace, --trace=langfuse or --trace=phoenix" ;;
+    esac
+}
+tracing_up() { docker ps --format '{{.Names}}' | grep -q '^tr-'; }
+start_tracing() {
+    [ -n "$trace" ] || return 0
+    echo "== Tracing: ${trace/all/langfuse + phoenix}"
+    ../tracing/launch.sh "$trace" --no-wait || warn "Tracing did not start (see above); going on without it"
+    sync_tracing_env
+    return 0
+}
+sync_tracing_env() {   # copy the tracing logins into this proposal's .env, for reference only
+    local src=../tracing/.env body
+    [ -f "$src" ] && [ -f .env ] || return 0
+    body="$(sed '/^# --- Tracing (copied/,/^# --- end of tracing/d' .env)"
+    {
+        printf '%s\n\n' "$body"
+        echo "# --- Tracing (copied from ../tracing/.env by launch.sh; for reference, this proposal does not use it; Phoenix has no login)"
+        echo "LANGFUSE_URL=http://localhost:3050"
+        grep -E '^LANGFUSE_USER_(EMAIL|PASSWORD)=' "$src"
+        echo "PHOENIX_URL=http://localhost:6006"
+        echo "# --- end of tracing"
+    } > .env
+    chmod 600 .env
+    return 0
+}
+tracing_status() { if tracing_up; then sync_tracing_env; echo; ../tracing/launch.sh status; fi; return 0; }
+tracing_stop_note() {
+    if tracing_up; then warn "Tracing keeps running (shared by all proposals). Stop it with: tracing/launch.sh stop"; fi
+    return 0
+}
 running() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
 show_status() {
     echo "== Proposal 2"
@@ -38,19 +77,21 @@ show_status() {
     fi
     running p2-open-webui && echo "  Open WebUI  http://localhost:3020"
     running p2-grafana    && echo "  Grafana     http://localhost:3021  Prometheus http://localhost:9190"
+    tracing_status
     return 0
 }
 while [ $# -gt 0 ]; do
     case "$1" in
         stop)
             docker compose --profile chat --profile metrics stop
-            green "Proposal 2 stopped (models kept in data/polystrata/)"; exit 0 ;;
+            green "Proposal 2 stopped (models kept in data/polystrata/)"; tracing_stop_note; exit 0 ;;
         status) show_status; exit 0 ;;
         --no-logs) follow_logs=false ;;
         --metrics) metrics=true ;;
         --chat) chat=true ;;
         --build) build=true ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        --trace|--trace=*) trace_arg "$1" ;;
+        -h|--help) awk 'NR > 1 && /^#/ {print; next} NR > 1 {exit}' "$0"; exit 0 ;;
         -*) die "unknown option $1 (see ./launch.sh --help)" ;;
         *) if [ -z "$family" ]; then family="$1"; elif [ -z "$model" ]; then model="$1"; else die "too many arguments"; fi ;;
     esac
@@ -124,6 +165,7 @@ vram_used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | h
 [ "$vram_used" -gt 600 ] && warn "Already ${vram_used} MiB of VRAM in use; close GPU-heavy apps if the engine fails" \
     || green "VRAM in use before start: ${vram_used} MiB"
 
+start_tracing
 echo "== Starting p2-strata"
 # --build only rebuilds the script layers (seconds); the compiled engine is cached
 docker compose up -d --build strata
@@ -138,6 +180,7 @@ if $chat; then
     green "Open WebUI: http://localhost:3020 (the first account becomes admin)"
 fi
 green "Started. Monitor page: http://localhost:8180   API: http://127.0.0.1:8180/v1 (key in .env)"
+[ -n "$trace" ] && green "Tracing: Langfuse http://localhost:3050, Phoenix http://localhost:6006 (login: tracing/launch.sh status); run lab.py with --trace"
 
 if $follow_logs; then
     echo "== Following the log (Ctrl+C stops following, not the container)"

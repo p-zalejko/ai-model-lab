@@ -56,6 +56,7 @@ Switching model: `./launch.sh gemma4 UD-Q3_K_M` saves the family and model to `.
 ./launch.sh                      # start with the model in .env and follow the log (Ctrl+C stops following only)
 ./launch.sh qwen36 UD-Q2_K_XL    # other family/model
 ./launch.sh --metrics --chat     # also Prometheus/Grafana and Open WebUI
+./launch.sh --trace              # also Langfuse :3050 and Phoenix :6006 (../tracing); --trace=phoenix for one
 ./launch.sh --no-logs            # do not follow the log
 ./launch.sh status | stop
 ```
@@ -71,6 +72,24 @@ Switching model: `./launch.sh gemma4 UD-Q3_K_M` saves the family and model to `.
 | **Built-in benchmark** (prompt processing and generation tok/s, memory) | `docker exec -it p2-strata bash -c 'cd /opt/PolyStrata && terminal/.venv/bin/python polystrata.py benchmark --model "$MODEL" --prompt-tokens 6000'` |
 
 To see these results next to Proposal 1's, also pass `--push` to `lab.py` while Proposal 1's monitoring runs. The Grafana "Task runs" row there then shows PolyStrata's runs beside Ollama and llama.cpp.
+
+## Tracing (Langfuse + Arize Phoenix)
+
+Grafana shows the engine over time: throughput, latency, GPU, RAM. [Langfuse and Arize Phoenix](../tracing/) show each run on its own: the prompt, the answer and reasoning, the model, tokens, time to first token, tok/s and the task's pass/fail check. Runs of one `lab.py` command are grouped as a session, so `--repeat 3` or `-t all` can be read side by side. Both tools run in Docker, use no GPU and are shared by all three proposals.
+
+```bash
+./launch.sh --trace                              # PolyStrata + Langfuse + Phoenix (--trace=phoenix for one)
+cd .. && tools/lab.py run -e strata -m qwen36 -t all --trace
+```
+
+| Tool | URL | What to open |
+|---|---|---|
+| Langfuse | http://localhost:3050 (login: `../tracing/launch.sh status`) | *Traces* (filter by tag `engine:…`, `model:…`, `fail`), *Sessions*, *Generations*, scores `expect`, `gen_tps`, `prompt_tps`, `ttft_s` |
+| Phoenix | http://localhost:6006 | Project `ai-model-lab`: spans, traces and sessions; annotations `expect` and `gen_tps` |
+
+The speeds in the traces come from PolyStrata's own `timings` (`source: engine`). PolyStrata's Monitor page also has a request log; the traces add the answer, the pass/fail check and the history across runs and models, next to the traces of Proposals 1 and 3. Not traced: chats in Open WebUI and PolyStrata's built-in benchmark, which don't go through `lab.py`.
+
+`launch.sh stop` leaves tracing running; stop it with `../tracing/launch.sh stop`. Details, and what is still unverified, are in [tracing/README.md](../tracing/README.md).
 
 ## Files
 
