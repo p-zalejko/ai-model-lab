@@ -155,18 +155,25 @@ fi
 # p3-vllm itself is stopped/recreated below, so its own VRAM does not count.
 util="$(env_get VLLM_GPU_MEM)"; util="${util:-0.80}"
 [[ " $margs " =~ --gpu-memory-utilization[[:space:]]+([0-9.]+) ]] && util="${BASH_REMATCH[1]}"
-read -r used total < <(nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits | head -1 | tr -d ',')
+# total as vLLM sees it: used + free (~3.6 GiB of the 4 GiB card; the driver keeps the rest)
+read -r used gpufree < <(nvidia-smi --query-gpu=memory.used,memory.free --format=csv,noheader,nounits | head -1 | tr -d ',')
+total=$(( used + gpufree ))
 own=0
 if running p3-vllm; then
-    own="$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits 2>/dev/null | awk '{s+=$1} END {print s+0}')"
+    # only the running vLLM's own processes (python / VLLM::EngineCore), not the desktop's GPU apps
+    own="$(nvidia-smi --query-compute-apps=process_name,used_memory --format=csv,noheader,nounits 2>/dev/null \
+        | awk -F', *' 'tolower($1) ~ /python|vllm/ {s+=$NF} END {print s+0}')"
 fi
-need="$(awk -v u="$util" -v t="$total" 'BEGIN {printf "%d", u*t}')"
 free=$(( total - used + own ))
+need="$(awk -v u="$util" -v t="$total" 'BEGIN {printf "%d", u*t}')"
+kvnote=""
+[[ " $margs " =~ --kv-cache-memory[[:space:]]+([0-9]+) ]] && kvnote=", fixed KV cache $(( BASH_REMATCH[1] / 1048576 )) MiB"
 if [ "$need" -gt "$free" ]; then
-    warn "vLLM wants ${need} MiB (${util} x ${total}) but only ~${free} MiB VRAM is free."
-    warn "    Close GPU apps (nvidia-smi), stop other engines, or lower VLLM_GPU_MEM in .env."
+    warn "vLLM wants ${need} MiB (${util} x ${total})${kvnote} but only ~${free} MiB VRAM is free; it will refuse to start."
+    warn "    Close GPU apps (nvidia-smi), stop other engines, or lower --gpu-memory-utilization"
+    warn "    (VLLM_GPU_MEM in .env, or the model's line in models.conf)."
 else
-    green "VRAM: vLLM wants ${need} MiB, ~${free} MiB free"
+    green "VRAM: vLLM wants ${need} MiB (${util} x ${total})${kvnote}, ~${free} MiB free"
 fi
 
 mkdir -p data/hf-cache ../results/vllm-bench
@@ -186,7 +193,8 @@ for _ in $(seq 1 180); do
     fi
     if ! running p3-vllm; then
         red "p3-vllm stopped. End of its log:"; docker logs --tail 40 p3-vllm 2>&1
-        warn "Common causes: not enough free VRAM (lower VLLM_GPU_MEM / --max-model-len), a model too big for"
+        warn "Common causes: not enough free VRAM (lower VLLM_GPU_MEM / --max-model-len, or a fixed"
+        warn "--kv-cache-memory <bytes> in models.conf; vLLM's log suggests a value), a model too big for"
         warn "4 GB (use an AWQ build or --cpu-offload-gb), or an architecture this vLLM version does not know."
         exit 1
     fi

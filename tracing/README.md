@@ -82,13 +82,15 @@ A real application would use the tools' SDKs or OpenTelemetry instrumentation (O
 
 **Not traced:** chats in Open WebUI and load tests (`vllm bench serve`, `llama-bench`) don't go through `lab.py`. To trace a chat UI you would put a proxy in between (for example LiteLLM with its Langfuse and Phoenix callbacks). That is not part of this setup.
 
-## Verify on the first run (not tested yet)
+## Tested
 
-The OTLP encoding was checked with `protoc --decode`, and `lab.py` was tested against mock endpoints. It has not run against real Langfuse and Phoenix containers yet. Things to check:
-- Langfuse 4 starts with the headless setup (`LANGFUSE_INIT_*`), and you can log in.
-- A trace shows up in both tools with model, tokens and time to first token. If Langfuse shows it as a plain span instead of a generation, the `langfuse.observation.*` attribute names changed: see https://langfuse.com/integrations/native/opentelemetry.
-- Scores and annotations appear. They are best effort: a failure prints a warning and the run goes on.
-- If the `cgr.dev/chainguard/minio` or pinned ClickHouse image can't be pulled, compare with Langfuse's current `docker-compose.yml` and set `CLICKHOUSE_VERSION` in `.env`.
+Checked on this machine (Langfuse 4.97, current Phoenix, vLLM 0.35 with `qwen3-0.6b`):
+- Langfuse starts with the headless setup (`LANGFUSE_INIT_*`): login and project keys work.
+- A `lab.py --trace` run arrives in both tools. In Langfuse the LLM span is a *generation* with model, token usage (`input`/`output`/`total`), completion start time (so time to first token) and the session. Phoenix shows the CHAIN → LLM + EVALUATOR spans.
+- Scores and annotations are accepted without errors. Look at them in the UIs: Langfuse 4 runs in "events only" mode, where the old REST endpoints for reading traces and scores answer 404. That is expected; ingestion and `/api/public/v2/observations` work.
+- Phoenix turns its own login on when it listens on all interfaces (as in Docker), and then rejects traces with 401. The compose file turns that off (`PHOENIX_ENABLE_AUTH=false`); the ports are bound to 127.0.0.1 only.
+
+If an image can't be pulled later (`cgr.dev/chainguard/minio`, the pinned ClickHouse), compare with Langfuse's current `docker-compose.yml` and set `CLICKHOUSE_VERSION` in `.env`.
 
 ## Files
 

@@ -129,6 +129,7 @@ vLLM sends no per-request timings, so the speeds in the traces are measured by `
 
 - **vLLM must still support sm_75 in the version you pull.** If the engine reports an unsupported GPU or a kernel error, pin an older `VLLM_VERSION`.
 - **Model fit.** Each model must actually fit: watch the "VRAM" panel, and if loading fails, lower `--max-model-len` or `VLLM_GPU_MEM`.
+- **"available KV cache memory (0.1 GiB)" with vLLM ≥ 0.35.** Its new *extensible KV cache* sizes the cache from what is left after reserving room for activations, and with the desktop on this GPU that can be almost nothing. Give the model a fixed cache in `models.conf` instead, as `qwen3-0.6b` does: `--kv-cache-memory 805306368` (bytes). The failed log suggests a value (`Replace gpu_memory_utilization config with --kv-cache-memory=...`). With a fixed cache vLLM goes back to its strict start check (*"Free memory on device ... is less than desired GPU memory utilization"*): `--gpu-memory-utilization` × total VRAM must be free, so lower it too (`0.70` there). `launch.sh` warns before starting when it won't fit.
 - **Qwen3.5.** It uses a newer hybrid architecture. Its kernels may need a recent vLLM, and may not run on Turing at all.
 - **Repo names.** The repos in `models.conf` must exist. They were not checked on Hugging Face.
 - **`vllm bench serve` flags.** They change between versions. If `scripts/bench.sh` fails, check `docker exec p3-vllm vllm bench serve --help`.
