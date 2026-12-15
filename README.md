@@ -4,6 +4,10 @@ A local test bench for LLMs. Give a model a task, keep its answer and measure th
 
 Target machine: a GTX 1650 with 4 GB VRAM (sm_75), 31 GiB RAM and 6 cores.
 
+![The lab running Solution 3 (vLLM): Grafana dashboard, Langfuse traces and tools/lab.py results](docs/screenshot-1.png)
+
+*Solution 3 (vLLM) at work: the "vLLM Lab" Grafana dashboard with throughput and latency (left), Langfuse with a trace for every task run (top right), and `tools/lab.py` running tasks with `--trace` and printing the `compare` table (bottom right).*
+
 | | [Solution 1: llama.cpp + Grafana](solution-1-llamacpp-grafana/) | [Solution 2: PolyStrata](solution-2-polystrata/) | [Solution 3: vLLM](solution-3-vllm/) |
 |---|---|---|---|
 | Engines | Ollama + Open WebUI (daily work), llama.cpp (test bench) | PolyStrata `strata-poly`, built for sm_75 | vLLM (OpenAI-compatible server with batching) |
